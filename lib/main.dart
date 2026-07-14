@@ -23,6 +23,10 @@ import 'services/supabase_service.dart';
 /// is currently active — PushService has no widget context of its own.
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Lets deep-link handling switch tabs (e.g. jump to Friends for a
+/// friend-request notification) without needing a BuildContext of its own.
+final homeTabController = CupertinoTabController();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -123,6 +127,7 @@ class HomeShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CupertinoTabScaffold(
+      controller: homeTabController,
       tabBar: CupertinoTabBar(
         onTap: (_) => AppHaptics.light(),
         items: const [
