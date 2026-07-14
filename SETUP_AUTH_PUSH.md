@@ -60,26 +60,18 @@ Project `hgizswsfnbzdlytchfss` is live at `https://hgizswsfnbzdlytchfss.supabase
 
 > **Future upgrade (documented, not implemented):** native `google_sign_in` + `supabase.auth.signInWithIdToken` skips the browser round-trip and shows the native account sheet. It additionally needs Android (SHA-1-bound) and iOS OAuth client IDs. Tracked in frontend/MEMORY.md → Decision Log.
 
-## 3. Firebase project (FCM push)
+## 3. Firebase project (FCM push) ✅ mostly done (2026-07-14, via browser — CLI login was broken)
 
-1. Create a project at <https://console.firebase.google.com> (Analytics optional). Add two apps:
-   - **Android** app with package name `com.splitbot.splitbot` → download **`google-services.json`** → place at `frontend/android/app/google-services.json`.
-   - **iOS** app with bundle id `com.splitbot.splitbot` → download **`GoogleService-Info.plist`** → add to `frontend/ios/Runner/` **via Xcode** (File → Add Files to "Runner", ensure Runner target membership).
-2. Run the FlutterFire CLI from `frontend/` (this was deliberately **not** run — it needs the real project):
+Firebase was added to the **same** GCP project as the OAuth client (`nice-mix-473711-c8`, console name "My First Project") rather than creating a new one — the account had hit its Firebase project-creation limit, and "Add Firebase to an existing Google Cloud project" sidesteps that. Analytics was left disabled (not needed for push).
 
-   ```bash
-   dart pub global activate flutterfire_cli
-   flutterfire configure --platforms=android,ios
-   ```
+Done:
+- **Android** app registered: package `com.splitbot.splitbot`. `google-services.json` downloaded and placed at `frontend/android/app/google-services.json` (gitignored). Both SHA-1 fingerprints (debug + release, from §0 above) added under Project Settings → your apps → SplitBot (Android) → SHA certificate fingerprints.
+- **iOS** app registered: bundle id `com.splitbot.splitbot`. `GoogleService-Info.plist` downloaded and placed at `frontend/ios/Runner/GoogleService-Info.plist` (gitignored).
+- **Android Gradle:** both `com.google.gms.google-services` lines uncommented and bumped to the console's current version (**4.5.0**, was a stale 4.4.3 placeholder) — `android/settings.gradle.kts` and `android/app/build.gradle.kts`. Verified: `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL.
+- **`flutterfire configure` was skipped, on purpose:** the Firebase CLI's cached login was stale/broken (401 on token refresh, survived several `firebase login` attempts) and manual re-login was blocked in this environment, so provisioning went through the Firebase console UI in the browser instead. This does NOT need `lib/firebase_options.dart` — `PushService.init()` already calls `Firebase.initializeApp()` with **no explicit options**, which uses the native `google-services.json`/`GoogleService-Info.plist` config files directly. That's a fully supported, equally correct alternative to the FlutterFire-CLI-generated `DefaultFirebaseOptions` path — just less convenient if you ever need multiple Firebase environments (dev/staging/prod), which this project doesn't have. If the CLI login gets fixed later, `flutterfire configure` can still be run and `push_service.dart`'s TODO comment shows the one-line switch.
 
-   This generates `lib/firebase_options.dart`. Then switch `PushService.init()` to
-   `Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)` — the exact TODO is in `lib/services/push_service.dart`.
-3. **Android Gradle:** uncomment the two `com.google.gms.google-services` lines (marked `TODO(firebase-provisioning)`):
-   - `android/settings.gradle.kts` → `id("com.google.gms.google-services") version "4.4.3" apply false`
-   - `android/app/build.gradle.kts` → `id("com.google.gms.google-services")`
-
-   They ship commented because the plugin **fails the build** when `google-services.json` is missing. Until uncommented, the app builds and runs; `PushService` logs "Firebase not configured" and disables push.
-4. **iOS APNs (push won't work without this):**
+Still open:
+- **iOS APNs (push won't work without this):**
    - Apple Developer portal → Keys → create an **APNs Auth Key** (.p8), note Key ID + Team ID.
    - Firebase console → Project settings → Cloud Messaging → iOS app → upload the .p8 with Key ID/Team ID.
    - In Xcode, Runner target → Signing & Capabilities → add the **Push Notifications** capability (creates/updates `Runner.entitlements` with `aps-environment`) — requires a paid Apple Developer account. `UIBackgroundModes: remote-notification` is already in Info.plist.

@@ -124,19 +124,39 @@ abstract final class PushService {
     }
   }
 
+  /// `device_tokens.user_id` is a foreign key to `public.users.id`, NOT the
+  /// Supabase Auth user id (`auth.currentUser.id` / `auth.users.id`) — those
+  /// are deliberately separate columns (see backend migration 002). Resolve
+  /// the row created by the `handle_new_user` trigger before writing.
+  static Future<String?> _resolvePublicUserId() async {
+    final authUser = SupabaseService.client.auth.currentUser;
+    if (authUser == null) return null;
+    try {
+      final row = await SupabaseService.client
+          .from('users')
+          .select('id')
+          .eq('auth_user_id', authUser.id)
+          .maybeSingle();
+      return row?['id'] as String?;
+    } catch (e) {
+      debugPrint('PushService: failed to resolve public user id: $e');
+      return null;
+    }
+  }
+
   static Future<void> _upsertToken(String token) async {
     if (!Env.isConfigured) return;
-    final user = SupabaseService.client.auth.currentUser;
-    if (user == null) return; // Only register tokens for signed-in users.
+    final userId = await _resolvePublicUserId();
+    if (userId == null) return; // Only register tokens for signed-in users.
     try {
       await SupabaseService.client.from('device_tokens').upsert({
-        'user_id': user.id,
+        'user_id': userId,
         'fcm_token': token,
         'platform':
             defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, onConflict: 'user_id,fcm_token');
-      debugPrint('PushService: token registered for ${user.id}');
+      debugPrint('PushService: token registered for $userId');
     } catch (e) {
       debugPrint('PushService: token upsert failed: $e');
     }
@@ -146,15 +166,15 @@ abstract final class PushService {
   /// the session is still valid.
   static Future<void> unregisterCurrentToken() async {
     if (!_firebaseReady || !Env.isConfigured) return;
-    final user = SupabaseService.client.auth.currentUser;
-    if (user == null) return;
+    final userId = await _resolvePublicUserId();
+    if (userId == null) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null) return;
       await SupabaseService.client
           .from('device_tokens')
           .delete()
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .eq('fcm_token', token);
       debugPrint('PushService: token unregistered');
     } catch (e) {

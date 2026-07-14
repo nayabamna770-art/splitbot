@@ -2,12 +2,9 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    // TODO(firebase-provisioning): uncomment together with the matching line
-    // in ../settings.gradle.kts AFTER placing google-services.json in this
-    // directory (android/app/). Without the file the plugin fails the build;
-    // without the plugin, Firebase.initializeApp() throws at runtime and
-    // PushService cleanly disables push. See frontend/SETUP_AUTH_PUSH.md.
-    // id("com.google.gms.google-services")
+    // Firebase provisioned 2026-07-14; google-services.json lives in this
+    // directory (android/app/). See frontend/SETUP_AUTH_PUSH.md.
+    id("com.google.gms.google-services")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }

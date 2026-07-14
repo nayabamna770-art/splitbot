@@ -21,11 +21,9 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.0.1" apply false
     id("org.jetbrains.kotlin.android") version "2.3.20" apply false
-    // TODO(firebase-provisioning): uncomment together with the matching line
-    // in app/build.gradle.kts AFTER placing android/app/google-services.json
-    // (the plugin hard-fails the build when that file is missing).
-    // See frontend/SETUP_AUTH_PUSH.md §Firebase.
-    // id("com.google.gms.google-services") version "4.4.3" apply false
+    // Firebase provisioned 2026-07-14 (nice-mix-473711-c8); google-services.json
+    // is in place at android/app/. See frontend/SETUP_AUTH_PUSH.md §Firebase.
+    id("com.google.gms.google-services") version "4.5.0" apply false
 }
 
 include(":app")
