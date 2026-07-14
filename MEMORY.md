@@ -24,6 +24,7 @@
 - Verification: `flutter analyze` — no issues; `flutter test` — 4 widget tests passing (not-configured gate, tab shell, welcome buttons, sign-up inline validation). `flutter build apk` NOT run this session (Firebase config absent is fine for analyze/test; APK build untested since firebase deps landed).
 - Docs: this file, `CLAUDE.md`, `DESIGN.md`, `SETUP_AUTH_PUSH.md`.
 - Not yet: models, data fetching, realtime wiring, state management, groups/expenses screens; native google_sign_in; any cloud provisioning.
+- **2026-07-14 update:** Supabase is now live (project `hgizswsfnbzdlytchfss`, provisioned via MCP from the backend/orchestrator side). `lib/core/env.dart` bakes the real URL + publishable key (`sb_publishable_...`) in as `String.fromEnvironment` defaults, so `flutter run`/`flutter test` work with no `--dart-define`. **`env.dart` is now gitignored** (holds real project values) — `lib/core/env.dart.example` is the committed template with empty placeholders; copy it to `env.dart` on a fresh clone (or rely on `--dart-define`). Note: an earlier commit pushed `env.dart` with the real publishable key before it was gitignored — left as-is in history since publishable keys are meant to be public (RLS is the actual protection); not force-pushed/rewritten.
 
 ## Decision Log
 
