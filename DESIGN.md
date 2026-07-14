@@ -48,17 +48,13 @@ Tab structure (in `lib/main.dart`): **Groups | Activity | Account**.
 | Activity feed (bot + app events) | Activity tab root (placeholder in `main.dart` for now) | **Activity tab** | Large-title list of recent expenses/settlements across groups, realtime-fed |
 | Account / profile & auth | `lib/screens/account_screen.dart` | **Account tab** | Inset-grouped profile list (name/email), destructive Sign Out tile with `CupertinoActionSheet` confirm |
 
-### 3b. Auth flow (built 2026-07-13)
+### 3b. Auth flow (built 2026-07-13; simplified to Google-only 2026-07-14)
 
-The signed-out experience. `AuthGate` in `main.dart` listens to `onAuthStateChange`: signed-out → this flow, signed-in → tab shell, env unconfigured → `NotConfiguredScreen` (friendly, non-crashing). All screens: 24pt horizontal padding, full-width 50pt pill buttons (25pt radius), `SingleChildScrollView` padded by `MediaQuery.viewInsets` for keyboard, light + dark via dynamic `CupertinoColors`.
+The signed-out experience. `AuthGate` in `main.dart` listens to `onAuthStateChange`: signed-out → this flow, signed-in → tab shell, env unconfigured → `NotConfiguredScreen` (friendly, non-crashing). **Google is the only auth method** — email/password sign-up, log-in, forgot-password, and new-password screens were removed (2026-07-14, decision in `MEMORY.md`) since a friends-circle app doesn't need a second identity path. All screens: 24pt horizontal padding, full-width 50pt pill buttons (25pt radius), light + dark via dynamic `CupertinoColors`.
 
 | Screen | File | Notes |
 | :-- | :-- | :-- |
-| Welcome / landing | `lib/screens/auth/welcome_screen.dart` | Identity block (tinted SF-style glyph, app name 40pt bold, tagline), bottom-pinned actions: Google button (branding-guidelines style, custom-painted "G", light/dark variants), filled "Sign up with email", plain "Log in" |
-| Email sign-up | `lib/screens/auth/sign_up_screen.dart` | Display name + email + password + confirm; inline per-field validation (`lib/core/validators.dart`), `ErrorBanner` for server errors, loading state, swaps to a "Check your email" state post-signUp (confirm-first flow) |
-| Email log-in | `lib/screens/auth/log_in_screen.dart` | Email + password, error banner, "Forgot password?" link |
-| Forgot password | `lib/screens/auth/forgot_password_screen.dart` | Sends `resetPasswordForEmail` with deep-link redirect; "Reset link sent" state |
-| New password | `lib/screens/auth/new_password_screen.dart` | Full-screen sheet presented by `AuthGate` on the `passwordRecovery` deep-link event; `updateUser` |
+| Welcome / landing | `lib/screens/auth/welcome_screen.dart` | Identity block (tinted SF-style glyph, app name 40pt bold, tagline), single bottom-pinned action: Google button (branding-guidelines style, custom-painted "G", light/dark variants) |
 | Not configured | `lib/screens/not_configured_screen.dart` | Shown when `Env.isConfigured` is false — instructions instead of a crash |
 
 Shared auth widgets (exported from `lib/widgets/widgets.dart`): `AuthTextField` (rounded `CupertinoTextField` + inline error), `ErrorBanner` (animated red banner), `GoogleSignInButton` (+ `_GoogleLogoPainter`).

@@ -3,11 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../services/auth_service.dart';
 import '../../widgets/widgets.dart';
-import 'log_in_screen.dart';
-import 'sign_up_screen.dart';
 
-/// Landing screen for signed-out users: app identity + the three entry
-/// points (Google OAuth, email sign-up, email log-in).
+/// Landing screen for signed-out users: app identity + the single entry
+/// point (Google OAuth). Email/password auth was deliberately dropped
+/// (2026-07-14) in favor of Google-only — see frontend/MEMORY.md.
 ///
 /// iOS-onboarding style: centered identity block, stacked full-width actions
 /// pinned to the bottom safe area.
@@ -41,13 +40,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     } finally {
       if (mounted) setState(() => _googleInFlight = false);
     }
-  }
-
-  void _push(Widget screen) {
-    setState(() => _error = null);
-    Navigator.of(context).push(
-      CupertinoPageRoute<void>(builder: (_) => screen),
-    );
   }
 
   @override
@@ -89,19 +81,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               GoogleSignInButton(
                 onPressed: _continueWithGoogle,
                 isLoading: _googleInFlight,
-              ),
-              const SizedBox(height: 12),
-              CupertinoButton.filled(
-                borderRadius: BorderRadius.circular(25),
-                onPressed: () => _push(const SignUpScreen()),
-                child: const Text(
-                  'Sign up with email',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              CupertinoButton(
-                onPressed: () => _push(const LogInScreen()),
-                child: const Text('Log in'),
               ),
               const SizedBox(height: 8),
             ],

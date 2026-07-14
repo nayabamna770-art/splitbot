@@ -2,7 +2,7 @@
 
 Owner checklist to take the frontend from "code-complete against placeholders" to working auth and push.
 
-**Status as of 2026-07-14:** Supabase is done (§1 ✅). Android release signing is done (§0 ✅). Google OAuth (§2), Firebase (§3) are still open.
+**Status as of 2026-07-14:** Supabase (§1), Android signing (§0), Google OAuth (§2), and Firebase (§3) are all done. Auth is **Google-only** — email/password sign-up/log-in/forgot-password was removed the same day (friends-circle app doesn't need a second identity path); see `frontend/MEMORY.md` Decision Log. Only iOS APNs (§3, needs a Mac) remains open.
 
 App identifiers (already baked into the project — use these everywhere below):
 
@@ -36,14 +36,13 @@ A release keystore was generated and wired into Gradle — needed now because Go
 
 Project `hgizswsfnbzdlytchfss` is live at `https://hgizswsfnbzdlytchfss.supabase.co`. Migrations 001–003 applied (schema, auth trigger + RLS + device_tokens, security hardening). Both keys are already wired in — `backend/.env` has the secret key, `frontend/lib/core/env.dart` bakes in the URL + publishable key as defaults (see root MEMORY.md and `frontend/lib/core/env.dart.example` for the template). Remaining steps below are Auth-provider-specific, not project creation:
 
-1. **Email provider** (Authentication → Sign In / Up → Email): keep it enabled and keep **"Confirm email" ON** — the sign-up screen is built for the confirm-first flow (it shows a "check your email" state when `signUp` returns no session).
-2. **Redirect URLs** (Authentication → URL Configuration → Redirect URLs): add exactly
+1. **Redirect URLs** (Authentication → URL Configuration → Redirect URLs): add exactly
 
    ```
    splitbot://auth-callback
    ```
 
-   Without this, Google OAuth, the email-confirm link, and the password-reset link cannot return to the app. (Optionally set Site URL to the same value; there is no web app.)
+   Without this, Google OAuth cannot return to the app. (Optionally set Site URL to the same value; there is no web app.) The Email provider does not need to be enabled — auth is Google-only.
 
 ## 2. Google OAuth (for "Continue with Google")
 
@@ -83,10 +82,9 @@ Supabase URL + publishable key are already baked into `lib/core/env.dart` as def
 
 Without valid credentials the app boots to a friendly "SplitBot isn't set up yet" screen (no crash); with them, the auth gate drives Welcome → sign-up/log-in/Google → tab shell.
 
-## 5. Post-provisioning smoke test
+## 5. Post-provisioning smoke test (passed 2026-07-14 on a real device)
 
-1. `flutter run` with the two dart-defines → Welcome screen appears.
-2. Email sign-up → "Check your email" → tap link (opens `splitbot://auth-callback`) → log in → tab shell.
-3. "Continue with Google" → browser → account picker → bounced back into the app, signed in.
-4. Log out (Account tab) and use "Forgot password?" → email link → app opens the New Password sheet.
-5. With Firebase configured: check logs for `PushService: token registered`, and confirm a row in `device_tokens`; sign out and confirm the row is gone.
+1. `flutter run` → Welcome screen appears.
+2. "Continue with Google" → browser → account picker → bounced back into the app via `splitbot://auth-callback`, signed in, tab shell shown. Confirmed a `public.users` row is created by the trigger.
+3. Check logs for `PushService: token registered for <public.users.id>` (NOT the auth user id — see the RLS bug noted in MEMORY.md), and confirm a row in `device_tokens`.
+4. Log out (Account tab) → confirm the `device_tokens` row is gone → back at Welcome screen.

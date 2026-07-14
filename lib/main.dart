@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthChangeEvent, AuthState, Session;
+    show AuthState, Session;
 
 import 'core/env.dart';
 import 'core/theme.dart';
 import 'screens/account_screen.dart';
-import 'screens/auth/new_password_screen.dart';
 import 'screens/auth/welcome_screen.dart';
 import 'screens/groups_screen.dart';
 import 'screens/not_configured_screen.dart';
@@ -68,15 +67,6 @@ class _AuthGateState extends State<AuthGate> {
     _authSub = AuthService.onAuthStateChange.listen((state) {
       if (!mounted) return;
       setState(() => _session = state.session);
-      if (state.event == AuthChangeEvent.passwordRecovery) {
-        // User arrived via a reset-link deep link: let them set a password.
-        Navigator.of(context).push(
-          CupertinoPageRoute<void>(
-            fullscreenDialog: true,
-            builder: (_) => const NewPasswordScreen(),
-          ),
-        );
-      }
     });
   }
 
