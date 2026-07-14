@@ -10,6 +10,7 @@ import '../services/realtime_service.dart';
 import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 import 'expenses_screen.dart';
+import 'group_settings_screen.dart';
 import 'settle_up_screen.dart';
 
 /// Group dashboard (PRD FR-16): per-member net balances plus the simplified
@@ -76,6 +77,22 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     );
   }
 
+  Future<void> _openSettings() async {
+    AppHaptics.light();
+    final groupGone = await Navigator.of(context, rootNavigator: true).push<bool>(
+      CupertinoPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (_) => GroupSettingsScreen(groupId: widget.groupId, groupName: widget.groupName),
+      ),
+    );
+    if (!mounted) return;
+    if (groupGone == true) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _load();
+  }
+
   Future<void> _settleSuggestion(SuggestedSettlement s) async {
     AppHaptics.light();
     await Navigator.of(context, rootNavigator: true).push(
@@ -100,7 +117,14 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
       backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
       child: CustomScrollView(
         slivers: [
-          CupertinoSliverNavigationBar(largeTitle: Text(widget.groupName)),
+          CupertinoSliverNavigationBar(
+            largeTitle: Text(widget.groupName),
+            trailing: CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: _openSettings,
+              child: const Icon(CupertinoIcons.gear_alt),
+            ),
+          ),
           CupertinoSliverRefreshControl(
             onRefresh: () async {
               AppHaptics.medium();

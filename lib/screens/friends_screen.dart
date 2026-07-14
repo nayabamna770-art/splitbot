@@ -1,8 +1,11 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../core/haptics.dart';
 import '../models/models.dart';
+import '../services/api_service.dart';
 import '../services/friends_service.dart';
+import '../services/user_service.dart';
 import '../widgets/widgets.dart';
 
 /// Friends (PRD scope extension, 2026-07-14 — owner wants a Splitwise-style
@@ -16,8 +19,15 @@ class FriendsScreen extends StatefulWidget {
   State<FriendsScreen> createState() => _FriendsScreenState();
 }
 
+typedef _FriendsData = (
+  List<FriendRequest>,
+  List<FriendRequest>,
+  List<FriendRequest>,
+  Map<String, Decimal>,
+);
+
 class _FriendsScreenState extends State<FriendsScreen> {
-  Future<(List<FriendRequest>, List<FriendRequest>, List<FriendRequest>)>? _data;
+  Future<_FriendsData>? _data;
 
   @override
   void initState() {
@@ -28,12 +38,26 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void _load() {
     if (!mounted) return;
     setState(() {
-      _data = (
-        FriendsService.friends(),
-        FriendsService.incomingRequests(),
-        FriendsService.outgoingRequests(),
-      ).wait;
+      _data = _fetch();
     });
+  }
+
+  Future<_FriendsData> _fetch() async {
+    final results = await (
+      FriendsService.friends(),
+      FriendsService.incomingRequests(),
+      FriendsService.outgoingRequests(),
+    ).wait;
+    var balances = <String, Decimal>{};
+    final myId = await UserService.currentPublicUserId();
+    if (myId != null) {
+      try {
+        balances = (await ApiService.getFriendBalances(myId)).balances;
+      } catch (_) {
+        // Balances are supplementary — friend list still renders without them.
+      }
+    }
+    return (results.$1, results.$2, results.$3, balances);
   }
 
   Future<void> _openAddFriend() async {
@@ -109,7 +133,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             },
           ),
           SliverToBoxAdapter(
-            child: FutureBuilder<(List<FriendRequest>, List<FriendRequest>, List<FriendRequest>)>(
+            child: FutureBuilder<_FriendsData>(
               future: _data,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
@@ -124,7 +148,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     child: Center(child: Text('Couldn’t load friends: ${snapshot.error}')),
                   );
                 }
-                final (friends, incoming, outgoing) = snapshot.data!;
+                final (friends, incoming, outgoing, balances) = snapshot.data!;
 
                 if (friends.isEmpty && incoming.isEmpty && outgoing.isEmpty) {
                   return EmptyState(
@@ -192,6 +216,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                             CupertinoListTile.notched(
                               title: Text(r.otherUser.displayName),
                               subtitle: Text(r.otherUser.email ?? ''),
+                              additionalInfo: _balanceLabel(context, balances[r.otherUser.id]),
                               trailing: const CupertinoListTileChevron(),
                               onTap: () => _confirmRemove(r),
                             ),
@@ -204,6 +229,41 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _balanceLabel(BuildContext context, Decimal? amount) {
+    if (amount == null || amount == Decimal.zero) {
+      return Text(
+        'settled up',
+        style: TextStyle(
+          fontSize: 13,
+          color: CupertinoColors.tertiaryLabel.resolveFrom(context),
+        ),
+      );
+    }
+    final owesYou = amount > Decimal.zero;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          owesYou ? 'owes you' : 'you owe',
+          style: TextStyle(
+            fontSize: 11,
+            color: CupertinoColors.tertiaryLabel.resolveFrom(context),
+          ),
+        ),
+        Text(
+          amount.abs().toStringAsFixed(2),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: owesYou
+                ? CupertinoColors.systemGreen.resolveFrom(context)
+                : CupertinoColors.systemRed.resolveFrom(context),
+          ),
+        ),
+      ],
     );
   }
 

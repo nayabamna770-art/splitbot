@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../core/category_icons.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/groups_service.dart';
+import '../services/receipt_service.dart';
 import '../services/user_service.dart';
 import '../widgets/widgets.dart';
 
@@ -35,9 +40,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   String? _payerId;
   Set<String> _participantIds = {};
   SplitStrategy _strategy = SplitStrategy.equal;
+  ExpenseCategory _category = ExpenseCategory.general;
+  String? _receiptUrl;
 
   bool _loading = true;
   bool _submitting = false;
+  bool _uploadingReceipt = false;
   String? _error;
 
   @override
@@ -70,6 +78,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         payerId = expense.payerId;
         strategy = expense.splitStrategy;
         participantIds = expense.splits.map((s) => s.userId).toSet();
+        _category = ExpenseCategoryJson.fromWire(expense.category);
+        _receiptUrl = expense.receiptUrl;
         for (final split in expense.splits) {
           // ADJUSTMENT's per-person value isn't recoverable from the
           // response alone (it's folded into calculated_amount_owed along
@@ -189,6 +199,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           percentages: percentages,
           shares: shares,
           adjustments: adjustments,
+          category: _category.wireValue,
+          receiptUrl: _receiptUrl,
         );
       } else {
         await ApiService.createExpense(
@@ -204,6 +216,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           percentages: percentages,
           shares: shares,
           adjustments: adjustments,
+          category: _category.wireValue,
+          receiptUrl: _receiptUrl,
         );
       }
       if (mounted) Navigator.of(context).pop();
@@ -250,6 +264,36 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         controller: _totalController,
                         placeholder: 'Total amount',
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      ),
+                    ],
+                  ),
+                  CupertinoListSection.insetGrouped(
+                    children: [
+                      CupertinoListTile.notched(
+                        leading: Icon(iconForCategory(_category.wireValue)),
+                        title: const Text('Category'),
+                        additionalInfo: Text(_category.label),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: _pickCategory,
+                      ),
+                      CupertinoListTile.notched(
+                        leading: const Icon(CupertinoIcons.camera),
+                        title: Text(_receiptUrl == null ? 'Add Receipt Photo' : 'Receipt Attached'),
+                        trailing: _uploadingReceipt
+                            ? const CupertinoActivityIndicator()
+                            : _receiptUrl != null
+                                ? CupertinoButton(
+                                    padding: EdgeInsets.zero,
+                                    onPressed: () => setState(() => _receiptUrl = null),
+                                    child: Text(
+                                      'Remove',
+                                      style: TextStyle(
+                                        color: CupertinoColors.systemRed.resolveFrom(context),
+                                      ),
+                                    ),
+                                  )
+                                : const CupertinoListTileChevron(),
+                        onTap: _uploadingReceipt ? null : _pickReceipt,
                       ),
                     ],
                   ),
@@ -305,6 +349,77 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               ),
             ),
     );
+  }
+
+  Future<void> _pickCategory() async {
+    AppHaptics.light();
+    final choice = await showCupertinoModalPopup<ExpenseCategory>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        title: const Text('Category'),
+        actions: [
+          for (final c in ExpenseCategory.values)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(context).pop(c),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(iconForCategory(c.wireValue), size: 18),
+                  const SizedBox(width: 8),
+                  Text(c.label),
+                ],
+              ),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (choice != null) setState(() => _category = choice);
+  }
+
+  Future<void> _pickReceipt() async {
+    AppHaptics.light();
+    final source = await showCupertinoModalPopup<ImageSource>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(context).pop(ImageSource.camera),
+            child: const Text('Take Photo'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(context).pop(ImageSource.gallery),
+            child: const Text('Choose from Library'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (source == null) return;
+    final picked = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 82);
+    if (picked == null || !mounted) return;
+
+    setState(() => _uploadingReceipt = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+      final url = await ReceiptService.upload(
+        groupId: widget.groupId,
+        bytes: Uint8List.fromList(bytes),
+        extension: ext,
+      );
+      if (mounted) setState(() => _receiptUrl = url);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Couldn’t upload receipt: $e');
+    } finally {
+      if (mounted) setState(() => _uploadingReceipt = false);
+    }
   }
 
   String _footerFor(SplitStrategy s) => switch (s) {

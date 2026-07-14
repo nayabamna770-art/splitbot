@@ -182,6 +182,8 @@ class Expense {
     required this.loggedVia,
     required this.createdAt,
     this.splits = const [],
+    this.category = 'general',
+    this.receiptUrl,
   });
 
   factory Expense.fromJson(Map<String, dynamic> json) => Expense(
@@ -196,6 +198,8 @@ class Expense {
     splits: ((json['splits'] as List?) ?? const [])
         .map((e) => ExpenseSplit.fromJson(e as Map<String, dynamic>))
         .toList(),
+    category: json['category'] as String? ?? 'general',
+    receiptUrl: json['receipt_url'] as String?,
   );
 
   final String id;
@@ -207,6 +211,134 @@ class Expense {
   final TransactionOrigin loggedVia;
   final DateTime createdAt;
   final List<ExpenseSplit> splits;
+  final String category;
+  final String? receiptUrl;
+}
+
+/// Splitwise-style expense categories, with the Cupertino icon shown for
+/// each. `general` is the default/fallback.
+enum ExpenseCategory {
+  general,
+  food,
+  groceries,
+  transport,
+  entertainment,
+  utilities,
+  rent,
+  travel,
+  shopping,
+  health,
+  other,
+}
+
+extension ExpenseCategoryJson on ExpenseCategory {
+  String get wireValue => name;
+
+  String get label => switch (this) {
+    ExpenseCategory.general => 'General',
+    ExpenseCategory.food => 'Food & Dining',
+    ExpenseCategory.groceries => 'Groceries',
+    ExpenseCategory.transport => 'Transport',
+    ExpenseCategory.entertainment => 'Entertainment',
+    ExpenseCategory.utilities => 'Utilities',
+    ExpenseCategory.rent => 'Rent',
+    ExpenseCategory.travel => 'Travel',
+    ExpenseCategory.shopping => 'Shopping',
+    ExpenseCategory.health => 'Health',
+    ExpenseCategory.other => 'Other',
+  };
+
+  static ExpenseCategory fromWire(String value) => ExpenseCategory.values.firstWhere(
+    (c) => c.name == value,
+    orElse: () => ExpenseCategory.general,
+  );
+}
+
+/// A single entry in GET /activity — an expense or a settlement.
+class ActivityItem {
+  const ActivityItem({
+    required this.type,
+    required this.id,
+    required this.groupId,
+    required this.groupName,
+    required this.createdAt,
+    required this.amount,
+    this.description,
+    this.category,
+    this.payerId,
+    this.debtorId,
+    this.creditorId,
+  });
+
+  factory ActivityItem.fromJson(Map<String, dynamic> json) => ActivityItem(
+    type: json['type'] as String,
+    id: json['id'] as String,
+    groupId: json['group_id'] as String,
+    groupName: json['group_name'] as String,
+    createdAt: DateTime.parse(json['created_at'] as String),
+    amount: _decimal(json['amount']),
+    description: json['description'] as String?,
+    category: json['category'] as String?,
+    payerId: json['payer_id'] as String?,
+    debtorId: json['debtor_id'] as String?,
+    creditorId: json['creditor_id'] as String?,
+  );
+
+  final String type; // 'expense' | 'settlement'
+  final String id;
+  final String groupId;
+  final String groupName;
+  final DateTime createdAt;
+  final Decimal amount;
+  final String? description;
+  final String? category;
+  final String? payerId;
+  final String? debtorId;
+  final String? creditorId;
+}
+
+/// `public.expense_comments` row, with the author's profile embedded via a
+/// PostgREST resource-embedding join (see CommentsService).
+class ExpenseComment {
+  const ExpenseComment({
+    required this.id,
+    required this.expenseId,
+    required this.userId,
+    required this.body,
+    required this.createdAt,
+    required this.author,
+  });
+
+  factory ExpenseComment.fromJson(Map<String, dynamic> json) => ExpenseComment(
+    id: json['id'] as String,
+    expenseId: json['expense_id'] as String,
+    userId: json['user_id'] as String,
+    body: json['body'] as String,
+    createdAt: DateTime.parse(json['created_at'] as String),
+    author: AppUser.fromJson(json['users'] as Map<String, dynamic>),
+  );
+
+  final String id;
+  final String expenseId;
+  final String userId;
+  final String body;
+  final DateTime createdAt;
+  final AppUser author;
+}
+
+/// GET /balances/friends/{user_id} response.
+class FriendBalances {
+  const FriendBalances({required this.userId, required this.balances});
+
+  factory FriendBalances.fromJson(Map<String, dynamic> json) => FriendBalances(
+    userId: json['user_id'] as String,
+    balances: (json['balances'] as Map<String, dynamic>).map(
+      (k, v) => MapEntry(k, _decimal(v)),
+    ),
+  );
+
+  final String userId;
+  final Map<String, Decimal> balances;
 }
 
 /// `public.settlements` row.

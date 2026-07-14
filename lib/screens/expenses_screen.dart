@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
 
+import '../core/category_icons.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
@@ -8,6 +9,7 @@ import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
 import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
+import 'expense_comments_screen.dart';
 
 /// Expense list + detail (PRD FR-4, FR-16): chronological expenses for a
 /// group, each row showing description, payer, and total. Tapping a row
@@ -25,6 +27,7 @@ class ExpensesScreen extends StatefulWidget {
 class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<(List<Expense>, List<AppUser>)>? _data;
   GroupRealtimeSubscription? _sub;
+  String _query = '';
 
   @override
   void initState() {
@@ -78,6 +81,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             },
           ),
           SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: CupertinoSearchTextField(
+                placeholder: 'Search expenses',
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
             child: FutureBuilder<(List<Expense>, List<AppUser>)>(
               future: _data,
               builder: (context, snapshot) {
@@ -93,13 +105,28 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     child: Center(child: Text('Couldn’t load expenses: ${snapshot.error}')),
                   );
                 }
-                final (expenses, members) = snapshot.data!;
+                final (allExpenses, members) = snapshot.data!;
                 final nameOf = {for (final m in members) m.id: m.displayName};
 
-                if (expenses.isEmpty) {
+                if (allExpenses.isEmpty) {
                   return EmptyState(
                     icon: CupertinoIcons.doc_text,
                     message: 'No expenses yet.',
+                  );
+                }
+
+                final q = _query.trim().toLowerCase();
+                final expenses = q.isEmpty
+                    ? allExpenses
+                    : allExpenses.where((e) {
+                        final category = ExpenseCategoryJson.fromWire(e.category).label.toLowerCase();
+                        return e.description.toLowerCase().contains(q) || category.contains(q);
+                      }).toList();
+
+                if (expenses.isEmpty) {
+                  return EmptyState(
+                    icon: CupertinoIcons.search,
+                    message: 'No expenses match “$_query”.',
                   );
                 }
 
@@ -107,6 +134,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   children: [
                     for (final expense in expenses)
                       CupertinoListTile.notched(
+                        leading: Icon(iconForCategory(expense.category)),
                         title: Text(expense.description),
                         subtitle: Text(
                           '${nameOf[expense.payerId] ?? expense.payerId} paid · '
@@ -234,6 +262,47 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                 CupertinoListTile.notched(
                   title: const Text('Split'),
                   additionalInfo: Text(expense.splitStrategy.label),
+                ),
+                CupertinoListTile.notched(
+                  leading: Icon(iconForCategory(expense.category)),
+                  title: const Text('Category'),
+                  additionalInfo: Text(ExpenseCategoryJson.fromWire(expense.category).label),
+                ),
+              ],
+            ),
+            if (expense.receiptUrl != null)
+              CupertinoListSection.insetGrouped(
+                header: const Text('RECEIPT'),
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      expense.receiptUrl!,
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) => const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Couldn’t load receipt image.'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            CupertinoListSection.insetGrouped(
+              children: [
+                CupertinoListTile.notched(
+                  leading: const Icon(CupertinoIcons.chat_bubble_2),
+                  title: const Text('Comments'),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () {
+                    AppHaptics.light();
+                    Navigator.of(context).push(
+                      CupertinoPageRoute<void>(
+                        builder: (_) => ExpenseCommentsScreen(expenseId: expense.id),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

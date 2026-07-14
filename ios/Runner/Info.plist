@@ -41,6 +41,10 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>SplitBot uses the camera to attach a receipt photo to an expense.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SplitBot uses your photo library to attach a receipt photo to an expense.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

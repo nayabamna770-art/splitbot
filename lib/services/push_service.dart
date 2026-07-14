@@ -49,7 +49,21 @@ abstract final class PushService {
 
   static StreamSubscription<String>? _tokenRefreshSub;
   static StreamSubscription<RemoteMessage>? _foregroundSub;
+  static StreamSubscription<RemoteMessage>? _openedAppSub;
   static StreamSubscription<AuthState>? _authSub;
+
+  /// Emits a notification's `data` payload whenever the user taps it while
+  /// the app is backgrounded (not terminated — see [initialNotificationData]
+  /// for the cold-start case). main.dart listens to drive deep-linking.
+  static final _tapController = StreamController<Map<String, String>>.broadcast();
+  static Stream<Map<String, String>> get onNotificationTap => _tapController.stream;
+
+  /// The data payload of the notification that launched the app from
+  /// terminated, if any — read once by main.dart after the first frame.
+  static Map<String, String>? initialNotificationData;
+
+  static Map<String, String> _stringData(RemoteMessage m) =>
+      m.data.map((k, v) => MapEntry(k, '$v'));
 
   /// Initializes Firebase + FCM wiring. Call once from `main()` after
   /// [SupabaseService.init]. Safe no-op when Firebase isn't configured.
@@ -76,10 +90,20 @@ abstract final class PushService {
 
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     _foregroundSub = FirebaseMessaging.onMessage.listen(_onForegroundMessage);
+    _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen(
+      (message) => _tapController.add(_stringData(message)),
+    );
     _tokenRefreshSub = FirebaseMessaging.instance.onTokenRefresh.listen(
       (token) => _upsertToken(token),
       onError: (Object e) => debugPrint('PushService: token refresh error $e'),
     );
+
+    // Cold start: the app was launched by tapping a notification. Stash the
+    // data for main.dart to consume once the widget tree/navigator exists.
+    final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+    if (initialMessage != null) {
+      initialNotificationData = _stringData(initialMessage);
+    }
 
     // Register the token for whoever is (or becomes) signed in. Only runs
     // when Supabase itself is configured.
@@ -167,6 +191,7 @@ abstract final class PushService {
   static Future<void> dispose() async {
     await _tokenRefreshSub?.cancel();
     await _foregroundSub?.cancel();
+    await _openedAppSub?.cancel();
     await _authSub?.cancel();
   }
 }

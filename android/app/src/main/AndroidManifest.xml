@@ -2,6 +2,9 @@
     <!-- Android 13+ runtime notification permission (FCM); requested at
          runtime by PushService via FirebaseMessaging.requestPermission(). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- image_picker: camera capture for receipt photos (FR: receipt attachments). -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="splitbot"
         android:name="${applicationName}"

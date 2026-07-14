@@ -4,10 +4,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthState, Session;
 
+import 'core/deep_link_handler.dart';
 import 'core/env.dart';
 import 'core/haptics.dart';
 import 'core/theme.dart';
 import 'screens/account_screen.dart';
+import 'screens/activity_screen.dart';
 import 'screens/auth/welcome_screen.dart';
 import 'screens/friends_screen.dart';
 import 'screens/groups_screen.dart';
@@ -15,6 +17,11 @@ import 'screens/not_configured_screen.dart';
 import 'services/auth_service.dart';
 import 'services/push_service.dart';
 import 'services/supabase_service.dart';
+
+/// Root navigator, so notification-tap deep-linking (see
+/// core/deep_link_handler.dart) can push a screen regardless of which tab
+/// is currently active — PushService has no widget context of its own.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +33,16 @@ Future<void> main() async {
   // FCM scaffolding. No-op with a debug log until a Firebase project is
   // provisioned (see SETUP_AUTH_PUSH.md).
   await PushService.init();
+
+  PushService.onNotificationTap.listen(
+    (data) => handleNotificationTap(data, rootNavigatorKey),
+  );
+  final initialNotification = PushService.initialNotificationData;
+  if (initialNotification != null) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => handleNotificationTap(initialNotification, rootNavigatorKey),
+    );
+  }
 
   runApp(const SplitBotApp());
 }
@@ -50,6 +67,7 @@ class SplitBotApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return CupertinoApp(
       title: 'SplitBot',
+      navigatorKey: rootNavigatorKey,
       // No fixed brightness: follows the system light/dark setting.
       theme: AppTheme.adaptive,
       builder: (context, child) => ScrollConfiguration(
@@ -134,33 +152,11 @@ class HomeShell extends StatelessWidget {
           builder: (context) => switch (index) {
             0 => const GroupsScreen(),
             1 => const FriendsScreen(),
-            2 => const _PlaceholderTab(title: 'Activity'),
+            2 => const ActivityScreen(),
             _ => const AccountScreen(),
           },
         );
       },
-    );
-  }
-}
-
-/// Temporary placeholder for tabs that have no real screen yet.
-class _PlaceholderTab extends StatelessWidget {
-  const _PlaceholderTab({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      child: CustomScrollView(
-        slivers: [
-          CupertinoSliverNavigationBar(largeTitle: Text(title)),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: Text('$title — coming soon')),
-          ),
-        ],
-      ),
     );
   }
 }

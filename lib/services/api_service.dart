@@ -63,12 +63,16 @@ abstract final class ApiService {
     Map<String, Decimal>? percentages,
     Map<String, Decimal>? shares,
     Map<String, Decimal>? adjustments,
+    String category = 'general',
+    String? receiptUrl,
   }) => {
     'group_id': groupId,
     'payer_id': payerId,
     'description': description,
     'total_amount': totalAmount.toString(),
     'split_strategy': strategy.wireValue,
+    'category': category,
+    'receipt_url': ?receiptUrl,
     'participant_ids': ?participantIds,
     'amounts': ?amounts?.map((k, v) => MapEntry(k, v.toString())),
     'percentages': ?percentages?.map((k, v) => MapEntry(k, v.toString())),
@@ -87,6 +91,8 @@ abstract final class ApiService {
     Map<String, Decimal>? percentages,
     Map<String, Decimal>? shares,
     Map<String, Decimal>? adjustments,
+    String category = 'general',
+    String? receiptUrl,
   }) async {
     final res = await http.post(
       _uri('/expenses'),
@@ -103,6 +109,8 @@ abstract final class ApiService {
           percentages: percentages,
           shares: shares,
           adjustments: adjustments,
+          category: category,
+          receiptUrl: receiptUrl,
         ),
       ),
     );
@@ -122,6 +130,8 @@ abstract final class ApiService {
     Map<String, Decimal>? percentages,
     Map<String, Decimal>? shares,
     Map<String, Decimal>? adjustments,
+    String category = 'general',
+    String? receiptUrl,
   }) async {
     final res = await http.put(
       _uri('/expenses/$expenseId'),
@@ -138,6 +148,8 @@ abstract final class ApiService {
           percentages: percentages,
           shares: shares,
           adjustments: adjustments,
+          category: category,
+          receiptUrl: receiptUrl,
         ),
       ),
     );
@@ -200,5 +212,23 @@ abstract final class ApiService {
     final res = await http.get(_uri('/balances/$groupId'));
     if (res.statusCode != 200) _throwFor(res);
     return GroupBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  static Future<FriendBalances> getFriendBalances(String userId) async {
+    final res = await http.get(_uri('/balances/friends/$userId'));
+    if (res.statusCode != 200) _throwFor(res);
+    return FriendBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  // ---------- activity ---------------------------------------------------
+
+  static Future<List<ActivityItem>> getActivity(String userId, {int limit = 50}) async {
+    final res = await http.get(
+      _uri('/activity', {'user_id': userId, 'limit': '$limit'}),
+    );
+    if (res.statusCode != 200) _throwFor(res);
+    return (jsonDecode(res.body) as List)
+        .map((e) => ActivityItem.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 }

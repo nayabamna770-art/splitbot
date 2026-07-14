@@ -78,4 +78,35 @@ abstract final class GroupsService {
         .map((r) => AppUser.fromJson((r as Map<String, dynamic>)['users'] as Map<String, dynamic>))
         .toList();
   }
+
+  /// Renames a group. RLS `groups_update` allows any member, Splitwise-style
+  /// (no author-only checks — see root MEMORY.md's RLS posture decision).
+  static Future<void> renameGroup(String groupId, String newName) =>
+      SupabaseService.client
+          .from('groups')
+          .update({'group_name': newName})
+          .eq('id', groupId);
+
+  static Future<void> setCurrency(String groupId, String currency) =>
+      SupabaseService.client
+          .from('groups')
+          .update({'currency': currency})
+          .eq('id', groupId);
+
+  /// Removes a membership row — used for both "leave group" (self) and
+  /// "remove member" (any member removing any other). RLS's
+  /// `group_memberships_delete` already permits either, scoped only by
+  /// group membership.
+  static Future<void> removeMember(String groupId, String userId) =>
+      SupabaseService.client
+          .from('group_memberships')
+          .delete()
+          .eq('group_id', groupId)
+          .eq('user_id', userId);
+
+  /// Deletes a group outright. Cascades to memberships/expenses/splits/
+  /// settlements/aliases (all ON DELETE CASCADE — verified against the live
+  /// schema before wiring this up). Any member may delete, per RLS.
+  static Future<void> deleteGroup(String groupId) =>
+      SupabaseService.client.from('groups').delete().eq('id', groupId);
 }
