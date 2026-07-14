@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/env.dart';
 import '../models/models.dart';
+
+const _timeout = Duration(seconds: 15);
 
 /// Raised when the backend rejects a request (validation error, not found,
 /// or the API isn't configured at all — see [Env.apiBaseUrl]).
@@ -50,6 +54,29 @@ abstract final class ApiService {
 
   static const _headers = {'Content-Type': 'application/json'};
 
+  /// Runs an HTTP call with a fixed timeout, translating timeouts/dropped
+  /// connections into a friendly [ApiException] instead of letting the UI
+  /// spin forever or crash on an unhandled SocketException/TimeoutException
+  /// (both real risks against a free-tier Vercel deployment's cold starts).
+  static Future<http.Response> _send(Future<http.Response> Function() call) async {
+    try {
+      return await call().timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException('The server took too long to respond. Try again.');
+    } on SocketException {
+      throw ApiException('No connection to the server. Check your network and try again.');
+    } on http.ClientException catch (e) {
+      throw ApiException('Network error: ${e.message}');
+    }
+  }
+
+  static Future<http.Response> _get(Uri uri) => _send(() => http.get(uri));
+  static Future<http.Response> _post(Uri uri, {String? body}) =>
+      _send(() => http.post(uri, headers: _headers, body: body));
+  static Future<http.Response> _put(Uri uri, {String? body}) =>
+      _send(() => http.put(uri, headers: _headers, body: body));
+  static Future<http.Response> _delete(Uri uri) => _send(() => http.delete(uri));
+
   // ---------- expenses -----------------------------------------------------
 
   static Map<String, dynamic> _expenseBody({
@@ -94,9 +121,8 @@ abstract final class ApiService {
     String category = 'general',
     String? receiptUrl,
   }) async {
-    final res = await http.post(
+    final res = await _post(
       _uri('/expenses'),
-      headers: _headers,
       body: jsonEncode(
         _expenseBody(
           groupId: groupId,
@@ -133,9 +159,8 @@ abstract final class ApiService {
     String category = 'general',
     String? receiptUrl,
   }) async {
-    final res = await http.put(
+    final res = await _put(
       _uri('/expenses/$expenseId'),
-      headers: _headers,
       body: jsonEncode(
         _expenseBody(
           groupId: groupId,
@@ -158,7 +183,7 @@ abstract final class ApiService {
   }
 
   static Future<List<Expense>> listExpenses(String groupId) async {
-    final res = await http.get(_uri('/expenses', {'group_id': groupId}));
+    final res = await _get(_uri('/expenses', {'group_id': groupId}));
     if (res.statusCode != 200) _throwFor(res);
     return (jsonDecode(res.body) as List)
         .map((e) => Expense.fromJson(e as Map<String, dynamic>))
@@ -166,13 +191,13 @@ abstract final class ApiService {
   }
 
   static Future<Expense> getExpense(String expenseId) async {
-    final res = await http.get(_uri('/expenses/$expenseId'));
+    final res = await _get(_uri('/expenses/$expenseId'));
     if (res.statusCode != 200) _throwFor(res);
     return Expense.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
   static Future<void> deleteExpense(String expenseId) async {
-    final res = await http.delete(_uri('/expenses/$expenseId'));
+    final res = await _delete(_uri('/expenses/$expenseId'));
     if (res.statusCode != 204) _throwFor(res);
   }
 
@@ -184,9 +209,8 @@ abstract final class ApiService {
     required String creditorId,
     required Decimal amount,
   }) async {
-    final res = await http.post(
+    final res = await _post(
       _uri('/settlements'),
-      headers: _headers,
       body: jsonEncode({
         'group_id': groupId,
         'debtor_id': debtorId,
@@ -199,7 +223,7 @@ abstract final class ApiService {
   }
 
   static Future<List<Settlement>> listSettlements(String groupId) async {
-    final res = await http.get(_uri('/settlements', {'group_id': groupId}));
+    final res = await _get(_uri('/settlements', {'group_id': groupId}));
     if (res.statusCode != 200) _throwFor(res);
     return (jsonDecode(res.body) as List)
         .map((e) => Settlement.fromJson(e as Map<String, dynamic>))
@@ -209,13 +233,13 @@ abstract final class ApiService {
   // ---------- balances --------------------------------------------------------
 
   static Future<GroupBalances> getBalances(String groupId) async {
-    final res = await http.get(_uri('/balances/$groupId'));
+    final res = await _get(_uri('/balances/$groupId'));
     if (res.statusCode != 200) _throwFor(res);
     return GroupBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
   static Future<FriendBalances> getFriendBalances(String userId) async {
-    final res = await http.get(_uri('/balances/friends/$userId'));
+    final res = await _get(_uri('/balances/friends/$userId'));
     if (res.statusCode != 200) _throwFor(res);
     return FriendBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -223,9 +247,7 @@ abstract final class ApiService {
   // ---------- activity ---------------------------------------------------
 
   static Future<List<ActivityItem>> getActivity(String userId, {int limit = 50}) async {
-    final res = await http.get(
-      _uri('/activity', {'user_id': userId, 'limit': '$limit'}),
-    );
+    final res = await _get(_uri('/activity', {'user_id': userId, 'limit': '$limit'}));
     if (res.statusCode != 200) _throwFor(res);
     return (jsonDecode(res.body) as List)
         .map((e) => ActivityItem.fromJson(e as Map<String, dynamic>))
@@ -245,9 +267,8 @@ abstract final class ApiService {
     required String event,
   }) async {
     if (!Env.isApiConfigured) return;
-    await http.post(
+    await _post(
       _uri('/notifications/friend-request'),
-      headers: _headers,
       body: jsonEncode({
         'requester_id': requesterId,
         'addressee_id': addresseeId,
