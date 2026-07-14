@@ -1,6 +1,8 @@
 # SETUP_AUTH_PUSH — Provisioning checklist (Auth + Push)
 
-Owner checklist to take the frontend from "code-complete against placeholders" to working auth and push. **Nothing in this file is done yet** — no Supabase project, no Google OAuth client, no Firebase project exists as of 2026-07-13.
+Owner checklist to take the frontend from "code-complete against placeholders" to working auth and push.
+
+**Status as of 2026-07-14:** Supabase is done (§1 ✅). Android release signing is done (§0 ✅). Google OAuth (§2), Firebase (§3) are still open.
 
 App identifiers (already baked into the project — use these everywhere below):
 
@@ -12,21 +14,36 @@ App identifiers (already baked into the project — use these everywhere below):
 
 ---
 
-## 1. Supabase project (Auth backbone)
+## 0. Android app signing ✅ (done 2026-07-14)
 
-1. Create a project at <https://supabase.com/dashboard> (free tier). Note:
-   - **Project URL** — `https://<project-ref>.supabase.co`
-   - **Publishable key** (Project Settings → API Keys; new projects issue `sb_publishable_...`). This is the value for `SUPABASE_ANON_KEY`. **Never** the `service_role`/secret key.
-2. **Email provider** (Authentication → Sign In / Up → Email): keep it enabled and keep **"Confirm email" ON** — the sign-up screen is built for the confirm-first flow (it shows a "check your email" state when `signUp` returns no session).
-3. **Redirect URLs** (Authentication → URL Configuration → Redirect URLs): add exactly
+A release keystore was generated and wired into Gradle — needed now because Google's OAuth Android client type and Firebase's Android app both key off your app's signing certificate fingerprint (SHA-1/SHA-256).
+
+- **Keystore:** `android/app/upload-keystore.jks` (PKCS12, alias `splitbot`, 10000-day validity). **Gitignored — exists only on this machine.** Back it up somewhere durable (password manager / secure storage): if it's lost, you can never update an app already published under it.
+- **Credentials:** `android/key.properties` (gitignored) — `storePassword`/`keyPassword` (random-generated, PKCS12 requires them equal) + `keyAlias=splitbot` + `storeFile=upload-keystore.jks`.
+- **Gradle wiring:** `android/app/build.gradle.kts` reads `key.properties` at configure time and defines a `release` signing config; falls back to the debug key (with a build warning) if `key.properties` is absent, so a fresh clone without the keystore still builds.
+- **Verified:** `./gradlew :app:signingReport` — `BUILD SUCCESSFUL`, release variant correctly resolves to `upload-keystore.jks`.
+
+**Fingerprints** (add BOTH to the Google OAuth Android client and to Firebase's Android app — debug is used by every `flutter run` during development, release is used by `flutter build apk/appbundle --release`):
+
+| Variant | SHA-1 | SHA-256 |
+| :-- | :-- | :-- |
+| debug | `A8:2C:F9:86:87:54:8E:37:F4:51:07:69:0A:35:DA:8E:C0:4D:DA:8A` | `58:B8:28:15:C6:10:77:4A:8E:1F:32:66:73:2B:99:10:62:25:B6:E1:6C:EC:9A:3C:D4:7E:82:3B:1A:50:11:C0` |
+| release | `F0:2F:B1:45:16:6C:7B:B3:F2:CF:7D:B3:C5:D5:A4:CC:59:E8:F9:85` | `13:76:41:0F:75:12:13:D2:1C:F2:0E:52:95:DA:B0:3F:D6:A2:91:BB:33:1E:62:82:EE:D5:DA:7D:0E:75:C8:D4` |
+
+> Re-derive any time with `cd android && ./gradlew :app:signingReport`. The debug fingerprint is machine-specific (`~/.android/debug.keystore`) — a teammate's debug builds will have a *different* SHA-1 and need to be added separately if they'll test Google sign-in locally.
+
+## 1. Supabase project (Auth backbone) ✅ (done 2026-07-14, via Supabase MCP)
+
+Project `hgizswsfnbzdlytchfss` is live at `https://hgizswsfnbzdlytchfss.supabase.co`. Migrations 001–003 applied (schema, auth trigger + RLS + device_tokens, security hardening). Both keys are already wired in — `backend/.env` has the secret key, `frontend/lib/core/env.dart` bakes in the URL + publishable key as defaults (see root MEMORY.md and `frontend/lib/core/env.dart.example` for the template). Remaining steps below are Auth-provider-specific, not project creation:
+
+1. **Email provider** (Authentication → Sign In / Up → Email): keep it enabled and keep **"Confirm email" ON** — the sign-up screen is built for the confirm-first flow (it shows a "check your email" state when `signUp` returns no session).
+2. **Redirect URLs** (Authentication → URL Configuration → Redirect URLs): add exactly
 
    ```
    splitbot://auth-callback
    ```
 
    Without this, Google OAuth, the email-confirm link, and the password-reset link cannot return to the app. (Optionally set Site URL to the same value; there is no web app.)
-4. Apply the backend migrations (`backend/migrations/`, via SQL editor or CLI) — they create `users` (with `auth_user_id`), the sign-up trigger that consumes `raw_user_meta_data->>'display_name'`, and the `device_tokens` table the push service writes to:
-   `device_tokens(user_id uuid, fcm_token text, platform text, updated_at timestamptz, PRIMARY KEY (user_id, fcm_token))` with RLS.
 
 ## 2. Google OAuth (for "Continue with Google")
 
@@ -70,17 +87,9 @@ App identifiers (already baked into the project — use these everywhere below):
 
 ## 4. Running with real credentials
 
-Supabase credentials are compile-time defines (no secrets in the repo):
+Supabase URL + publishable key are already baked into `lib/core/env.dart` as defaults (gitignored — copy `lib/core/env.dart.example` on a fresh clone if it's missing), so plain `flutter run` / `flutter build apk` work with no flags. `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` still overrides those defaults if you ever need to point a build at a different (staging/prod) Supabase project.
 
-```bash
-flutter run \
-  --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=sb_publishable_...
-```
-
-Same flags for `flutter build apk --release` / `flutter build ipa`. Convenient alternative: put them in a git-ignored `dart_defines.json` and use `--dart-define-from-file=dart_defines.json`.
-
-Without the defines the app boots to a friendly "SplitBot isn't set up yet" screen (no crash); with them, the auth gate drives Welcome → sign-up/log-in/Google → tab shell.
+Without valid credentials the app boots to a friendly "SplitBot isn't set up yet" screen (no crash); with them, the auth gate drives Welcome → sign-up/log-in/Google → tab shell.
 
 ## 5. Post-provisioning smoke test
 
