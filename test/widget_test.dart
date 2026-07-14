@@ -1,0 +1,83 @@
+// Widget tests for the SplitBot shell + auth flow.
+//
+// Tests run WITHOUT Supabase credentials (Env placeholders are empty), so:
+// - the full app must show the "not configured" screen instead of crashing;
+// - shell/auth screens are pumped directly, and only paths that don't hit
+//   the network are exercised (client-side validation runs before any
+//   Supabase call).
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:splitbot/main.dart';
+import 'package:splitbot/screens/auth/sign_up_screen.dart';
+import 'package:splitbot/screens/auth/welcome_screen.dart';
+import 'package:splitbot/screens/not_configured_screen.dart';
+import 'package:splitbot/widgets/widgets.dart';
+
+Widget wrap(Widget child) => CupertinoApp(home: child);
+
+void main() {
+  testWidgets('unconfigured build shows the not-configured screen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SplitBotApp());
+
+    expect(find.byType(NotConfiguredScreen), findsOneWidget);
+    expect(find.text('SplitBot isn’t set up yet'), findsOneWidget);
+    // No tab shell and no auth flow without credentials.
+    expect(find.byType(CupertinoTabBar), findsNothing);
+    expect(find.byType(WelcomeScreen), findsNothing);
+  });
+
+  testWidgets('tab shell shows the three tabs', (tester) async {
+    await tester.pumpWidget(wrap(const HomeShell()));
+
+    expect(find.byType(CupertinoTabBar), findsOneWidget);
+    expect(find.text('Groups'), findsWidgets);
+    expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Account'), findsWidgets);
+  });
+
+  testWidgets('welcome screen offers all three auth entry points', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(const WelcomeScreen()));
+
+    expect(find.text('SplitBot'), findsOneWidget);
+    expect(find.byType(GoogleSignInButton), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Sign up with email'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+  });
+
+  testWidgets('sign-up validates inline before calling Supabase', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(const SignUpScreen()));
+
+    // Submit the empty form: every field should show an inline error and no
+    // network call is attempted (validation short-circuits).
+    await tester.tap(find.text('Create Account'));
+    await tester.pump();
+
+    expect(find.text('Enter your name.'), findsOneWidget);
+    expect(find.text('Enter your email.'), findsOneWidget);
+    expect(find.text('Enter a password.'), findsOneWidget);
+    expect(find.text('Confirm your password.'), findsOneWidget);
+
+    // Mismatched passwords caught client-side too.
+    await tester.enterText(
+      find.byType(CupertinoTextField).at(2),
+      'password-one',
+    );
+    await tester.enterText(
+      find.byType(CupertinoTextField).at(3),
+      'password-two',
+    );
+    await tester.tap(find.text('Create Account'));
+    await tester.pump();
+
+    expect(find.text('Passwords don’t match.'), findsOneWidget);
+  });
+}

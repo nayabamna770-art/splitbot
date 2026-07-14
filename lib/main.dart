@@ -1,0 +1,153 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthChangeEvent, AuthState, Session;
+
+import 'core/env.dart';
+import 'core/theme.dart';
+import 'screens/account_screen.dart';
+import 'screens/auth/new_password_screen.dart';
+import 'screens/auth/welcome_screen.dart';
+import 'screens/groups_screen.dart';
+import 'screens/not_configured_screen.dart';
+import 'services/auth_service.dart';
+import 'services/push_service.dart';
+import 'services/supabase_service.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Supabase bootstrap. No-op until credentials are set via --dart-define
+  // (see lib/core/env.dart). Anon/publishable key ONLY — never service-role.
+  await SupabaseService.init();
+
+  // FCM scaffolding. No-op with a debug log until a Firebase project is
+  // provisioned (see SETUP_AUTH_PUSH.md).
+  await PushService.init();
+
+  runApp(const SplitBotApp());
+}
+
+/// SplitBot root widget.
+///
+/// Cupertino-first design language on both platforms — see frontend/DESIGN.md.
+class SplitBotApp extends StatelessWidget {
+  const SplitBotApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoApp(
+      title: 'SplitBot',
+      // No fixed brightness: follows the system light/dark setting.
+      theme: AppTheme.adaptive,
+      home: Env.isConfigured ? const AuthGate() : const NotConfiguredScreen(),
+    );
+  }
+}
+
+/// Routes between the signed-out auth flow and the signed-in tab shell by
+/// listening to Supabase auth state. Only built when [Env.isConfigured] —
+/// unconfigured builds show [NotConfiguredScreen] instead of crashing on
+/// `Supabase.instance`.
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  StreamSubscription<AuthState>? _authSub;
+  Session? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = AuthService.currentSession;
+    _authSub = AuthService.onAuthStateChange.listen((state) {
+      if (!mounted) return;
+      setState(() => _session = state.session);
+      if (state.event == AuthChangeEvent.passwordRecovery) {
+        // User arrived via a reset-link deep link: let them set a password.
+        Navigator.of(context).push(
+          CupertinoPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => const NewPasswordScreen(),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _session == null ? const WelcomeScreen() : const HomeShell();
+  }
+}
+
+/// Bottom-tab shell: Groups | Activity | Account.
+class HomeShell extends StatelessWidget {
+  const HomeShell({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoTabScaffold(
+      tabBar: CupertinoTabBar(
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(CupertinoIcons.person_3),
+            activeIcon: Icon(CupertinoIcons.person_3_fill),
+            label: 'Groups',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(CupertinoIcons.list_bullet),
+            label: 'Activity',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(CupertinoIcons.person_crop_circle),
+            activeIcon: Icon(CupertinoIcons.person_crop_circle_fill),
+            label: 'Account',
+          ),
+        ],
+      ),
+      tabBuilder: (context, index) {
+        return CupertinoTabView(
+          builder: (context) => switch (index) {
+            0 => const GroupsScreen(),
+            1 => const _PlaceholderTab(title: 'Activity'),
+            _ => const AccountScreen(),
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Temporary placeholder for tabs that have no real screen yet.
+class _PlaceholderTab extends StatelessWidget {
+  const _PlaceholderTab({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoPageScaffold(
+      child: CustomScrollView(
+        slivers: [
+          CupertinoSliverNavigationBar(largeTitle: Text(title)),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(child: Text('$title — coming soon')),
+          ),
+        ],
+      ),
+    );
+  }
+}
