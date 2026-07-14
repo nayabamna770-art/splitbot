@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
 
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/friends_service.dart';
+import '../widgets/widgets.dart';
 
 /// Friends (PRD scope extension, 2026-07-14 — owner wants a Splitwise-style
 /// friend-request system instead of open/UUID-based group joining): your
@@ -35,13 +37,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Future<void> _openAddFriend() async {
-    final sent = await Navigator.of(context).push<bool>(
-      CupertinoPageRoute<bool>(builder: (_) => const _AddFriendScreen()),
+    AppHaptics.light();
+    final sent = await Navigator.of(context, rootNavigator: true).push<bool>(
+      CupertinoPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (_) => const _AddFriendScreen(),
+      ),
     );
     if (sent == true) _load();
   }
 
   Future<void> _respond(FriendRequest request, bool accept) async {
+    AppHaptics.light();
     try {
       if (accept) {
         await FriendsService.acceptRequest(request.id);
@@ -94,7 +101,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
               child: const Icon(CupertinoIcons.person_add_solid),
             ),
           ),
-          CupertinoSliverRefreshControl(onRefresh: () async => _load()),
+          CupertinoSliverRefreshControl(
+            onRefresh: () async {
+              AppHaptics.medium();
+              _load();
+              await _data;
+            },
+          ),
           SliverToBoxAdapter(
             child: FutureBuilder<(List<FriendRequest>, List<FriendRequest>, List<FriendRequest>)>(
               future: _data,
@@ -112,6 +125,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   );
                 }
                 final (friends, incoming, outgoing) = snapshot.data!;
+
+                if (friends.isEmpty && incoming.isEmpty && outgoing.isEmpty) {
+                  return EmptyState(
+                    icon: CupertinoIcons.person_2,
+                    message: 'No friends yet.\nSearch by email or phone to send a request.',
+                    actionLabel: 'Add Friend',
+                    onAction: _openAddFriend,
+                  );
+                }
+
                 return Column(
                   children: [
                     if (incoming.isNotEmpty)
@@ -155,29 +178,25 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               subtitle: const Text('Pending'),
                               trailing: CupertinoButton(
                                 padding: EdgeInsets.zero,
-                                onPressed: () => _removeOrCancel(r),
+                                onPressed: haptic(() => _removeOrCancel(r)),
                                 child: const Text('Cancel'),
                               ),
                             ),
                         ],
                       ),
-                    CupertinoListSection.insetGrouped(
-                      header: const Text('FRIENDS'),
-                      children: friends.isEmpty
-                          ? [
-                              const CupertinoListTile.notched(
-                                title: Text('No friends yet — tap 👤+ to add one.'),
-                              ),
-                            ]
-                          : [
-                              for (final r in friends)
-                                CupertinoListTile.notched(
-                                  title: Text(r.otherUser.displayName),
-                                  subtitle: Text(r.otherUser.email ?? ''),
-                                  onTap: () => _confirmRemove(r),
-                                ),
-                            ],
-                    ),
+                    if (friends.isNotEmpty)
+                      CupertinoListSection.insetGrouped(
+                        header: const Text('FRIENDS'),
+                        children: [
+                          for (final r in friends)
+                            CupertinoListTile.notched(
+                              title: Text(r.otherUser.displayName),
+                              subtitle: Text(r.otherUser.email ?? ''),
+                              trailing: const CupertinoListTileChevron(),
+                              onTap: () => _confirmRemove(r),
+                            ),
+                        ],
+                      ),
                   ],
                 );
               },
@@ -189,6 +208,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Future<void> _confirmRemove(FriendRequest r) async {
+    AppHaptics.light();
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
       builder: (context) => CupertinoActionSheet(
@@ -209,7 +229,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
         ),
       ),
     );
-    if (confirmed == true) _removeOrCancel(r);
+    if (confirmed == true) {
+      AppHaptics.medium();
+      _removeOrCancel(r);
+    }
   }
 }
 
@@ -238,6 +261,7 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
   }
 
   Future<void> _send(AppUser user) async {
+    AppHaptics.light();
     try {
       await FriendsService.sendRequest(user.id);
       if (mounted) setState(() => _sentTo.add(user.id));
@@ -267,9 +291,14 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
       backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('Add Friend'),
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: haptic(() => Navigator.of(context).pop(_sentTo.isNotEmpty)),
+          child: const Text('Cancel'),
+        ),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
-          onPressed: () => Navigator.of(context).pop(_sentTo.isNotEmpty),
+          onPressed: haptic(() => Navigator.of(context).pop(_sentTo.isNotEmpty)),
           child: const Text('Done'),
         ),
       ),
@@ -281,14 +310,16 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
               child: CupertinoSearchTextField(
                 controller: _controller,
                 placeholder: 'Search by email or phone',
+                autofocus: true,
                 onChanged: _search,
                 onSubmitted: _search,
               ),
             ),
             Expanded(
               child: _results == null
-                  ? const Center(
-                      child: Text('Type an email or phone number to find someone.'),
+                  ? EmptyState(
+                      icon: CupertinoIcons.search,
+                      message: 'Type an email or phone number to find someone.',
                     )
                   : FutureBuilder<List<AppUser>>(
                       future: _results,
@@ -298,7 +329,10 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
                         }
                         final results = snapshot.data ?? [];
                         if (results.isEmpty) {
-                          return const Center(child: Text('No matches.'));
+                          return EmptyState(
+                            icon: CupertinoIcons.person_badge_minus,
+                            message: 'No matches.',
+                          );
                         }
                         return ListView(
                           children: [

@@ -1,8 +1,10 @@
 import 'package:flutter/cupertino.dart';
 
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/friends_service.dart';
 import '../services/groups_service.dart';
+import '../widgets/widgets.dart';
 
 /// New Group (Splitwise-style, per owner's request): name + pick members
 /// from your accepted friends — no open/UUID-based joining. RLS backs this
@@ -34,6 +36,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 
   Future<void> _create() async {
+    AppHaptics.light();
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Enter a group name.');
@@ -59,6 +62,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('New Group'),
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: haptic(() => Navigator.of(context).pop(false)),
+          child: const Text('Cancel'),
+        ),
         trailing: _creating
             ? const CupertinoActivityIndicator()
             : CupertinoButton(
@@ -70,14 +78,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       child: SafeArea(
         child: ListView(
           children: [
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: CupertinoColors.systemRed.resolveFrom(context)),
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: ErrorBanner(message: _error),
+            ),
             CupertinoListSection.insetGrouped(
               children: [
                 CupertinoTextFormFieldRow(
@@ -119,6 +123,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                                   )
                                 : const Icon(CupertinoIcons.circle),
                             onTap: () => setState(() {
+                              AppHaptics.selection();
                               if (_selected.contains(f.otherUser.id)) {
                                 _selected.remove(f.otherUser.id);
                               } else {

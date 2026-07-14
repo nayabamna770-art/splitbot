@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthState, Session;
 
 import 'core/env.dart';
+import 'core/haptics.dart';
 import 'core/theme.dart';
 import 'screens/account_screen.dart';
 import 'screens/auth/welcome_screen.dart';
@@ -29,6 +30,16 @@ Future<void> main() async {
   runApp(const SplitBotApp());
 }
 
+/// Forces iOS-style bouncing overscroll everywhere, on both platforms —
+/// Android's default `ClampingScrollPhysics` reads as distinctly non-iOS the
+/// instant you drag past a list's edge. Also strips Android's default glow
+/// overscroll indicator, which would otherwise still paint under the bounce.
+class _AppScrollBehavior extends CupertinoScrollBehavior {
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+}
+
 /// SplitBot root widget.
 ///
 /// Cupertino-first design language on both platforms — see frontend/DESIGN.md.
@@ -41,6 +52,10 @@ class SplitBotApp extends StatelessWidget {
       title: 'SplitBot',
       // No fixed brightness: follows the system light/dark setting.
       theme: AppTheme.adaptive,
+      builder: (context, child) => ScrollConfiguration(
+        behavior: _AppScrollBehavior(),
+        child: child!,
+      ),
       home: Env.isConfigured ? const AuthGate() : const NotConfiguredScreen(),
     );
   }
@@ -91,6 +106,7 @@ class HomeShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return CupertinoTabScaffold(
       tabBar: CupertinoTabBar(
+        onTap: (_) => AppHaptics.light(),
         items: const [
           BottomNavigationBarItem(
             icon: Icon(CupertinoIcons.person_3),

@@ -1,10 +1,12 @@
 import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
 
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
+import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 
 /// Expense list + detail (PRD FR-4, FR-16): chronological expenses for a
@@ -47,6 +49,20 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     });
   }
 
+  Future<void> _openDetail(Expense expense, Map<String, String> nameOf) async {
+    AppHaptics.light();
+    await Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => _ExpenseDetailScreen(
+          expense: expense,
+          groupId: widget.groupId,
+          nameOf: nameOf,
+        ),
+      ),
+    );
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
@@ -54,7 +70,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       child: CustomScrollView(
         slivers: [
           CupertinoSliverNavigationBar(largeTitle: const Text('Expenses')),
-          CupertinoSliverRefreshControl(onRefresh: () async => _load()),
+          CupertinoSliverRefreshControl(
+            onRefresh: () async {
+              AppHaptics.medium();
+              _load();
+              await _data;
+            },
+          ),
           SliverToBoxAdapter(
             child: FutureBuilder<(List<Expense>, List<AppUser>)>(
               future: _data,
@@ -75,9 +97,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 final nameOf = {for (final m in members) m.id: m.displayName};
 
                 if (expenses.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.only(top: 60),
-                    child: Center(child: Text('No expenses yet.')),
+                  return EmptyState(
+                    icon: CupertinoIcons.doc_text,
+                    message: 'No expenses yet.',
                   );
                 }
 
@@ -90,19 +112,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           '${nameOf[expense.payerId] ?? expense.payerId} paid · '
                           '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
                         ),
-                        trailing: Text('${expense.totalAmount.toStringAsFixed(2)} 〉'),
-                        onTap: () async {
-                          await Navigator.of(context).push(
-                            CupertinoPageRoute<void>(
-                              builder: (_) => _ExpenseDetailScreen(
-                                expense: expense,
-                                groupId: widget.groupId,
-                                nameOf: nameOf,
-                              ),
-                            ),
-                          );
-                          _load();
-                        },
+                        additionalInfo: Text(expense.totalAmount.toStringAsFixed(2)),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: () => _openDetail(expense, nameOf),
                       ),
                   ],
                 );
@@ -115,7 +127,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 }
 
-class _ExpenseDetailScreen extends StatelessWidget {
+class _ExpenseDetailScreen extends StatefulWidget {
   const _ExpenseDetailScreen({
     required this.expense,
     required this.groupId,
@@ -126,7 +138,15 @@ class _ExpenseDetailScreen extends StatelessWidget {
   final String groupId;
   final Map<String, String> nameOf;
 
-  Future<void> _confirmDelete(BuildContext context) async {
+  @override
+  State<_ExpenseDetailScreen> createState() => _ExpenseDetailScreenState();
+}
+
+class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
+  bool _deleting = false;
+
+  Future<void> _confirmDelete() async {
+    AppHaptics.light();
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
       builder: (context) => CupertinoActionSheet(
@@ -144,13 +164,16 @@ class _ExpenseDetailScreen extends StatelessWidget {
         ),
       ),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !mounted) return;
 
+    AppHaptics.medium();
+    setState(() => _deleting = true);
     try {
-      await ApiService.deleteExpense(expense.id);
-      if (context.mounted) Navigator.of(context).pop();
+      await ApiService.deleteExpense(widget.expense.id);
+      if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
+        setState(() => _deleting = false);
         await showCupertinoDialog<void>(
           context: context,
           builder: (context) => CupertinoAlertDialog(
@@ -169,22 +192,28 @@ class _ExpenseDetailScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _edit() async {
+    AppHaptics.light();
+    await Navigator.of(context, rootNavigator: true).push(
+      CupertinoPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => AddExpenseScreen(groupId: widget.groupId, expenseId: widget.expense.id),
+      ),
+    );
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final expense = widget.expense;
+    final nameOf = widget.nameOf;
     return CupertinoPageScaffold(
       backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: Text(expense.description),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
-          onPressed: () async {
-            await Navigator.of(context).push(
-              CupertinoPageRoute<void>(
-                builder: (_) => AddExpenseScreen(groupId: groupId, expenseId: expense.id),
-              ),
-            );
-            if (context.mounted) Navigator.of(context).pop();
-          },
+          onPressed: _edit,
           child: const Text('Edit'),
         ),
       ),
@@ -221,11 +250,13 @@ class _ExpenseDetailScreen extends StatelessWidget {
             CupertinoListSection.insetGrouped(
               children: [
                 CupertinoListTile.notched(
-                  title: Text(
-                    'Delete Expense',
-                    style: TextStyle(color: CupertinoColors.systemRed.resolveFrom(context)),
-                  ),
-                  onTap: () => _confirmDelete(context),
+                  title: _deleting
+                      ? const Center(child: CupertinoActivityIndicator())
+                      : Text(
+                          'Delete Expense',
+                          style: TextStyle(color: CupertinoColors.systemRed.resolveFrom(context)),
+                        ),
+                  onTap: _deleting ? null : _confirmDelete,
                 ),
               ],
             ),

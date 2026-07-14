@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/groups_service.dart';
@@ -219,11 +220,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: Text(widget.expenseId == null ? 'Add Expense' : 'Edit Expense'),
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: haptic(() => Navigator.of(context).pop()),
+          child: const Text('Cancel'),
+        ),
         trailing: _submitting
             ? const CupertinoActivityIndicator()
             : CupertinoButton(
                 padding: EdgeInsets.zero,
-                onPressed: _submit,
+                onPressed: haptic(_submit),
                 child: const Text('Save'),
               ),
       ),
@@ -256,7 +262,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                           trailing: _payerId == m.id
                               ? const Icon(CupertinoIcons.check_mark, color: CupertinoColors.activeBlue)
                               : null,
-                          onTap: () => setState(() => _payerId = m.id),
+                          onTap: () => setState(() {
+                            AppHaptics.selection();
+                            _payerId = m.id;
+                          }),
                         ),
                     ],
                   ),
@@ -275,7 +284,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                               ),
                           },
                           onValueChanged: (s) {
-                            if (s != null) setState(() => _strategy = s);
+                            if (s != null) {
+                              AppHaptics.selection();
+                              setState(() => _strategy = s);
+                            }
                           },
                         ),
                       ),
@@ -312,6 +324,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             ? const Icon(CupertinoIcons.check_mark_circled_solid, color: CupertinoColors.activeBlue)
             : const Icon(CupertinoIcons.circle),
         onTap: () => setState(() {
+          AppHaptics.selection();
           if (selected) {
             _participantIds.remove(m.id);
           } else {

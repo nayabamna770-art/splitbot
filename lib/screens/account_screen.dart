@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 
+import '../core/haptics.dart';
 import '../services/auth_service.dart';
 
 /// Account tab: the signed-in user's identity + sign-out (with an iOS
@@ -16,6 +17,7 @@ class _AccountScreenState extends State<AccountScreen> {
   bool _signingOut = false;
 
   Future<void> _confirmSignOut() async {
+    AppHaptics.light();
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
       builder: (context) => CupertinoActionSheet(
@@ -38,6 +40,7 @@ class _AccountScreenState extends State<AccountScreen> {
     );
     if (confirmed != true || !mounted) return;
 
+    AppHaptics.medium();
     setState(() => _signingOut = true);
     try {
       await AuthService.signOut();

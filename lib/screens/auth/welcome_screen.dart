@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import '../../core/haptics.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/widgets.dart';
 
@@ -22,6 +23,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   String? _error;
 
   Future<void> _continueWithGoogle() async {
+    AppHaptics.light();
     setState(() {
       _googleInFlight = true;
       _error = null;

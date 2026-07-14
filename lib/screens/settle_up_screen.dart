@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/groups_service.dart';
@@ -107,6 +108,7 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
   }
 
   Future<void> _pickMember(String title, String? current, void Function(String) onPicked) async {
+    AppHaptics.light();
     final picked = await showCupertinoModalPopup<String>(
       context: context,
       builder: (context) => CupertinoActionSheet(
@@ -124,7 +126,10 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
         ),
       ),
     );
-    if (picked != null) setState(() => onPicked(picked));
+    if (picked != null) {
+      AppHaptics.selection();
+      setState(() => onPicked(picked));
+    }
   }
 
   String _nameOf(String? id) =>
@@ -136,11 +141,16 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
       backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('Settle Up'),
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: haptic(() => Navigator.of(context).pop()),
+          child: const Text('Cancel'),
+        ),
         trailing: _submitting
             ? const CupertinoActivityIndicator()
             : CupertinoButton(
                 padding: EdgeInsets.zero,
-                onPressed: _submit,
+                onPressed: haptic(_submit),
                 child: const Text('Record'),
               ),
       ),

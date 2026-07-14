@@ -1,13 +1,16 @@
 import 'package:flutter/cupertino.dart';
 
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/groups_service.dart';
+import '../widgets/widgets.dart';
 import 'create_group_screen.dart';
 import 'group_dashboard_screen.dart';
 
 /// Group list screen (PRD FR-16): all groups the signed-in user belongs to.
-/// Tapping a group pushes [GroupDashboardScreen]. The "+" button pushes
-/// [CreateGroupScreen] — name + pick members from your friends.
+/// Tapping a group pushes [GroupDashboardScreen]. The "+" button presents
+/// [CreateGroupScreen] as an iOS-style modal sheet — name + pick members
+/// from your friends.
 class GroupsScreen extends StatefulWidget {
   const GroupsScreen({super.key});
 
@@ -31,10 +34,23 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Future<void> _createGroup() async {
-    final created = await Navigator.of(context).push<bool>(
-      CupertinoPageRoute<bool>(builder: (_) => const CreateGroupScreen()),
+    AppHaptics.light();
+    final created = await Navigator.of(context, rootNavigator: true).push<bool>(
+      CupertinoPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (_) => const CreateGroupScreen(),
+      ),
     );
     if (created == true && mounted) _load();
+  }
+
+  void _openGroup(Group group) {
+    AppHaptics.light();
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => GroupDashboardScreen(groupId: group.id, groupName: group.groupName),
+      ),
+    );
   }
 
   @override
@@ -51,7 +67,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
               child: const Icon(CupertinoIcons.add_circled_solid),
             ),
           ),
-          CupertinoSliverRefreshControl(onRefresh: () async => _load()),
+          CupertinoSliverRefreshControl(
+            onRefresh: () async {
+              AppHaptics.medium();
+              _load();
+              await _groups;
+            },
+          ),
           SliverToBoxAdapter(
             child: FutureBuilder<List<Group>>(
               future: _groups,
@@ -70,14 +92,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 }
                 final groups = snapshot.data ?? [];
                 if (groups.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.only(top: 60),
-                    child: Center(
-                      child: Text(
-                        'No groups yet.\nTap + to create one.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                  return EmptyState(
+                    icon: CupertinoIcons.person_3,
+                    message: 'No groups yet.\nTap + to create one with your friends.',
+                    actionLabel: 'New Group',
+                    onAction: _createGroup,
                   );
                 }
                 return CupertinoListSection.insetGrouped(
@@ -86,14 +105,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                       CupertinoListTile.notched(
                         title: Text(group.groupName),
                         trailing: const CupertinoListTileChevron(),
-                        onTap: () => Navigator.of(context).push(
-                          CupertinoPageRoute<void>(
-                            builder: (_) => GroupDashboardScreen(
-                              groupId: group.id,
-                              groupName: group.groupName,
-                            ),
-                          ),
-                        ),
+                        onTap: () => _openGroup(group),
                       ),
                   ],
                 );

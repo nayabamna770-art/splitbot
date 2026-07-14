@@ -9,8 +9,8 @@
 /// - `AmountText`       — currency-formatted money display
 /// - `EmptyState`       — icon + hint for empty lists
 ///
-/// TODO(Phase 3): implement and export shared widgets here.
 library;
 
+export 'empty_state.dart';
 export 'error_banner.dart';
 export 'google_sign_in_button.dart';

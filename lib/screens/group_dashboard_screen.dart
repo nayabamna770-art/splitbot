@@ -2,10 +2,12 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../core/env.dart';
+import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
+import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 import 'expenses_screen.dart';
 import 'settle_up_screen.dart';
@@ -51,6 +53,47 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     });
   }
 
+  Future<void> _openAddExpense() async {
+    AppHaptics.light();
+    // rootNavigator: true so the modal covers the tab bar too — pushing via
+    // the tab's own nested Navigator (the default) leaves the tab bar
+    // visible underneath, which doesn't read as a real iOS modal sheet.
+    await Navigator.of(context, rootNavigator: true).push(
+      CupertinoPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => AddExpenseScreen(groupId: widget.groupId),
+      ),
+    );
+    _load();
+  }
+
+  void _openExpenses() {
+    AppHaptics.light();
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => ExpensesScreen(groupId: widget.groupId, groupName: widget.groupName),
+      ),
+    );
+  }
+
+  Future<void> _settleSuggestion(SuggestedSettlement s) async {
+    AppHaptics.light();
+    await Navigator.of(context, rootNavigator: true).push(
+      CupertinoPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => SettleUpScreen(
+          groupId: widget.groupId,
+          prefillDebtorId: s.debtorId,
+          prefillCreditorId: s.creditorId,
+          prefillAmount: s.amount,
+        ),
+      ),
+    );
+    // Don't rely solely on the realtime channel to catch this — explicit
+    // reload guarantees the dashboard reflects what was just recorded.
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
@@ -58,7 +101,13 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
       child: CustomScrollView(
         slivers: [
           CupertinoSliverNavigationBar(largeTitle: Text(widget.groupName)),
-          CupertinoSliverRefreshControl(onRefresh: () async => _load()),
+          CupertinoSliverRefreshControl(
+            onRefresh: () async {
+              AppHaptics.medium();
+              _load();
+              await _data;
+            },
+          ),
           SliverToBoxAdapter(child: _buildBody(context)),
         ],
       ),
@@ -67,14 +116,9 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
 
   Widget _buildBody(BuildContext context) {
     if (!Env.isApiConfigured) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(
-          child: Text(
-            'Backend not configured yet.\nSee lib/core/env.dart (API_BASE_URL).',
-            textAlign: TextAlign.center,
-          ),
-        ),
+      return EmptyState(
+        icon: CupertinoIcons.wifi_slash,
+        message: 'Backend not configured yet.\nSee lib/core/env.dart (API_BASE_URL).',
       );
     }
 
@@ -101,55 +145,47 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
           children: [
             _actionsRow(context),
             const SizedBox(height: 8),
-            CupertinoListSection.insetGrouped(
-              header: const Text('BALANCES'),
-              children: [
-                for (final entry in balances.balances.entries)
-                  CupertinoListTile.notched(
-                    title: Text(nameOf[entry.key] ?? entry.key),
-                    trailing: _AmountText(entry.value),
-                  ),
-              ],
-            ),
-            if (balances.suggestedSettlements.isNotEmpty)
+            if (balances.balances.isEmpty)
+              EmptyState(
+                icon: CupertinoIcons.money_dollar_circle,
+                message: 'No expenses yet.\nTap Add Expense to log the first one.',
+              )
+            else ...[
               CupertinoListSection.insetGrouped(
-                header: const Text('SUGGESTED SETTLEMENTS'),
+                header: const Text('BALANCES'),
                 children: [
-                  for (final s in balances.suggestedSettlements)
+                  for (final entry in balances.balances.entries)
                     CupertinoListTile.notched(
-                      title: Text(
-                        '${nameOf[s.debtorId] ?? s.debtorId} → ${nameOf[s.creditorId] ?? s.creditorId}',
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _AmountText(s.amount, alwaysNeutral: true),
-                          const SizedBox(width: 8),
-                          CupertinoButton(
-                            padding: EdgeInsets.zero,
-                            onPressed: () async {
-                              await Navigator.of(context).push(
-                                CupertinoPageRoute<void>(
-                                  builder: (_) => SettleUpScreen(
-                                    groupId: widget.groupId,
-                                    prefillDebtorId: s.debtorId,
-                                    prefillCreditorId: s.creditorId,
-                                    prefillAmount: s.amount,
-                                  ),
-                                ),
-                              );
-                              // Don't rely solely on the realtime channel to
-                              // catch this — explicit reload guarantees the
-                              // dashboard reflects what was just recorded.
-                              _load();
-                            },
-                            child: const Text('Settle'),
-                          ),
-                        ],
-                      ),
+                      title: Text(nameOf[entry.key] ?? entry.key),
+                      trailing: _AmountText(entry.value),
                     ),
                 ],
               ),
+              if (balances.suggestedSettlements.isNotEmpty)
+                CupertinoListSection.insetGrouped(
+                  header: const Text('SUGGESTED SETTLEMENTS'),
+                  children: [
+                    for (final s in balances.suggestedSettlements)
+                      CupertinoListTile.notched(
+                        title: Text(
+                          '${nameOf[s.debtorId] ?? s.debtorId} → ${nameOf[s.creditorId] ?? s.creditorId}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _AmountText(s.amount, alwaysNeutral: true),
+                            const SizedBox(width: 8),
+                            CupertinoButton(
+                              padding: EdgeInsets.zero,
+                              onPressed: () => _settleSuggestion(s),
+                              child: const Text('Settle'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+            ],
           ],
         );
       },
@@ -163,14 +199,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
         children: [
           Expanded(
             child: CupertinoButton.filled(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  CupertinoPageRoute<void>(
-                    builder: (_) => AddExpenseScreen(groupId: widget.groupId),
-                  ),
-                );
-                _load();
-              },
+              onPressed: _openAddExpense,
               child: const Text('Add Expense'),
             ),
           ),
@@ -178,11 +207,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
           Expanded(
             child: CupertinoButton(
               color: CupertinoColors.secondarySystemFill,
-              onPressed: () => Navigator.of(context).push(
-                CupertinoPageRoute<void>(
-                  builder: (_) => ExpensesScreen(groupId: widget.groupId, groupName: widget.groupName),
-                ),
-              ),
+              onPressed: _openExpenses,
               child: const Text('Expenses'),
             ),
           ),
