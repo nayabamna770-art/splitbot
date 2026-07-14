@@ -40,6 +40,10 @@ dependencies:
   # doesn't exist in the latest firebase_core_platform_interface (7.1.0),
   # so compilation fails. Re-check on the next firebase_messaging release.
   firebase_messaging: 16.4.1
+  decimal: ^3.2.4
+  http: ^1.6.0
+  intl: ^0.20.3
+  uuid: ^4.5.3
 
 dev_dependencies:
   flutter_test:

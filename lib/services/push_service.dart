@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/env.dart';
 import 'supabase_service.dart';
+import 'user_service.dart';
 
 /// Background/terminated message handler. Must be a top-level function
 /// annotated with `@pragma('vm:entry-point')` per the firebase_messaging
@@ -124,29 +125,9 @@ abstract final class PushService {
     }
   }
 
-  /// `device_tokens.user_id` is a foreign key to `public.users.id`, NOT the
-  /// Supabase Auth user id (`auth.currentUser.id` / `auth.users.id`) — those
-  /// are deliberately separate columns (see backend migration 002). Resolve
-  /// the row created by the `handle_new_user` trigger before writing.
-  static Future<String?> _resolvePublicUserId() async {
-    final authUser = SupabaseService.client.auth.currentUser;
-    if (authUser == null) return null;
-    try {
-      final row = await SupabaseService.client
-          .from('users')
-          .select('id')
-          .eq('auth_user_id', authUser.id)
-          .maybeSingle();
-      return row?['id'] as String?;
-    } catch (e) {
-      debugPrint('PushService: failed to resolve public user id: $e');
-      return null;
-    }
-  }
-
   static Future<void> _upsertToken(String token) async {
     if (!Env.isConfigured) return;
-    final userId = await _resolvePublicUserId();
+    final userId = await UserService.currentPublicUserId();
     if (userId == null) return; // Only register tokens for signed-in users.
     try {
       await SupabaseService.client.from('device_tokens').upsert({
@@ -166,7 +147,7 @@ abstract final class PushService {
   /// the session is still valid.
   static Future<void> unregisterCurrentToken() async {
     if (!_firebaseReady || !Env.isConfigured) return;
-    final userId = await _resolvePublicUserId();
+    final userId = await UserService.currentPublicUserId();
     if (userId == null) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();

@@ -1,25 +1,218 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
+
+import '../core/env.dart';
+import '../models/models.dart';
+import '../services/api_service.dart';
+import '../services/groups_service.dart';
+import '../services/realtime_service.dart';
+import 'add_expense_screen.dart';
+import 'expenses_screen.dart';
+import 'settle_up_screen.dart';
 
 /// Group dashboard (PRD FR-16): per-member net balances plus the simplified
 /// debt graph ("A pays B 400") computed on read — never stored (root
 /// ARCHITECTURE.md §4). Entry points to the expense list, add-expense, and
-/// settle-up flows.
-///
-/// Live-updates via the realtime service so WhatsApp-logged expenses appear
-/// without refresh (PRD FR-17).
-///
-/// TODO(Phase 3): balances, simplified debts, realtime subscription.
-class GroupDashboardScreen extends StatelessWidget {
-  const GroupDashboardScreen({super.key, this.groupId});
+/// settle-up flows. Live-updates via Supabase realtime (PRD FR-17).
+class GroupDashboardScreen extends StatefulWidget {
+  const GroupDashboardScreen({super.key, required this.groupId, required this.groupName});
 
-  /// Supabase `groups.id` of the group being shown.
-  final String? groupId;
+  final String groupId;
+  final String groupName;
+
+  @override
+  State<GroupDashboardScreen> createState() => _GroupDashboardScreenState();
+}
+
+class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
+  Future<(GroupBalances, List<AppUser>)>? _data;
+  GroupRealtimeSubscription? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _sub = GroupRealtimeSubscription(widget.groupId, _load);
+  }
+
+  @override
+  void dispose() {
+    _sub?.dispose();
+    super.dispose();
+  }
+
+  void _load() {
+    if (!mounted) return;
+    setState(() {
+      _data = (
+        ApiService.getBalances(widget.groupId),
+        GroupsService.members(widget.groupId),
+      ).wait;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text('Group')),
-      child: Center(child: Text('Group dashboard — coming soon')),
+    return CupertinoPageScaffold(
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      child: CustomScrollView(
+        slivers: [
+          CupertinoSliverNavigationBar(largeTitle: Text(widget.groupName)),
+          CupertinoSliverRefreshControl(onRefresh: () async => _load()),
+          SliverToBoxAdapter(child: _buildBody(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (!Env.isApiConfigured) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(
+          child: Text(
+            'Backend not configured yet.\nSee lib/core/env.dart (API_BASE_URL).',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    return FutureBuilder<(GroupBalances, List<AppUser>)>(
+      future: _data,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.only(top: 60),
+            child: Center(child: CupertinoActivityIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(child: Text('Couldn’t load balances: ${snapshot.error}')),
+          );
+        }
+
+        final (balances, members) = snapshot.data!;
+        final nameOf = {for (final m in members) m.id: m.displayName};
+
+        return Column(
+          children: [
+            _actionsRow(context),
+            const SizedBox(height: 8),
+            CupertinoListSection.insetGrouped(
+              header: const Text('BALANCES'),
+              children: [
+                for (final entry in balances.balances.entries)
+                  CupertinoListTile.notched(
+                    title: Text(nameOf[entry.key] ?? entry.key),
+                    trailing: _AmountText(entry.value),
+                  ),
+              ],
+            ),
+            if (balances.suggestedSettlements.isNotEmpty)
+              CupertinoListSection.insetGrouped(
+                header: const Text('SUGGESTED SETTLEMENTS'),
+                children: [
+                  for (final s in balances.suggestedSettlements)
+                    CupertinoListTile.notched(
+                      title: Text(
+                        '${nameOf[s.debtorId] ?? s.debtorId} → ${nameOf[s.creditorId] ?? s.creditorId}',
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _AmountText(s.amount, alwaysNeutral: true),
+                          const SizedBox(width: 8),
+                          CupertinoButton(
+                            padding: EdgeInsets.zero,
+                            onPressed: () async {
+                              await Navigator.of(context).push(
+                                CupertinoPageRoute<void>(
+                                  builder: (_) => SettleUpScreen(
+                                    groupId: widget.groupId,
+                                    prefillDebtorId: s.debtorId,
+                                    prefillCreditorId: s.creditorId,
+                                    prefillAmount: s.amount,
+                                  ),
+                                ),
+                              );
+                              // Don't rely solely on the realtime channel to
+                              // catch this — explicit reload guarantees the
+                              // dashboard reflects what was just recorded.
+                              _load();
+                            },
+                            child: const Text('Settle'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _actionsRow(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: CupertinoButton.filled(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  CupertinoPageRoute<void>(
+                    builder: (_) => AddExpenseScreen(groupId: widget.groupId),
+                  ),
+                );
+                _load();
+              },
+              child: const Text('Add Expense'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: CupertinoButton(
+              color: CupertinoColors.secondarySystemFill,
+              onPressed: () => Navigator.of(context).push(
+                CupertinoPageRoute<void>(
+                  builder: (_) => ExpensesScreen(groupId: widget.groupId, groupName: widget.groupName),
+                ),
+              ),
+              child: const Text('Expenses'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Signed money amount: green if positive (owed to them), red if negative
+/// (they owe), default label color for zero — per DESIGN.md's BalanceTile.
+class _AmountText extends StatelessWidget {
+  const _AmountText(this.amount, {this.alwaysNeutral = false});
+
+  final Decimal amount;
+  final bool alwaysNeutral;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color;
+    if (alwaysNeutral || amount == Decimal.zero) {
+      color = CupertinoColors.label.resolveFrom(context);
+    } else if (amount > Decimal.zero) {
+      color = CupertinoColors.systemGreen.resolveFrom(context);
+    } else {
+      color = CupertinoColors.systemRed.resolveFrom(context);
+    }
+    return Text(
+      amount.toStringAsFixed(2),
+      style: TextStyle(color: color, fontWeight: FontWeight.w600),
     );
   }
 }

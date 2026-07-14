@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'push_service.dart';
 import 'supabase_service.dart';
+import 'user_service.dart';
 
 /// Deep link Supabase redirects back to after the Google OAuth flow.
 ///
@@ -65,5 +66,6 @@ abstract final class AuthService {
   static Future<void> signOut() async {
     await PushService.unregisterCurrentToken();
     await _auth.signOut();
+    UserService.clearCache();
   }
 }

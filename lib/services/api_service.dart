@@ -1,0 +1,204 @@
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
+
+import '../core/env.dart';
+import '../models/models.dart';
+
+/// Raised when the backend rejects a request (validation error, not found,
+/// or the API isn't configured at all — see [Env.apiBaseUrl]).
+class ApiException implements Exception {
+  ApiException(this.message, {this.statusCode});
+
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => 'ApiException($statusCode): $message';
+}
+
+/// Thin client for the FastAPI backend — expenses/settlements/balances.
+///
+/// This is the ONLY place that creates/edits expenses or reads balances:
+/// split computation and debt simplification live in the backend
+/// (backend/app/services/split_engine.py, debt_simplifier.py) and must not
+/// be reimplemented in Dart (root ARCHITECTURE.md §4). Reads that don't
+/// need computation (groups, members) go straight to Supabase instead —
+/// see lib/services/groups_service.dart.
+abstract final class ApiService {
+  static Uri _uri(String path, [Map<String, String>? query]) {
+    if (!Env.isApiConfigured) {
+      throw ApiException(
+        'Backend API isn\'t configured — see lib/core/env.dart '
+        '(API_BASE_URL).',
+      );
+    }
+    return Uri.parse('${Env.apiBaseUrl}$path').replace(queryParameters: query);
+  }
+
+  static Never _throwFor(http.Response res) {
+    String detail;
+    try {
+      final body = jsonDecode(res.body);
+      detail = body is Map ? (body['detail']?.toString() ?? res.body) : res.body;
+    } catch (_) {
+      detail = res.body;
+    }
+    throw ApiException(detail, statusCode: res.statusCode);
+  }
+
+  static const _headers = {'Content-Type': 'application/json'};
+
+  // ---------- expenses -----------------------------------------------------
+
+  static Map<String, dynamic> _expenseBody({
+    required String groupId,
+    required String payerId,
+    required String description,
+    required Decimal totalAmount,
+    required SplitStrategy strategy,
+    List<String>? participantIds,
+    Map<String, Decimal>? amounts,
+    Map<String, Decimal>? percentages,
+    Map<String, Decimal>? shares,
+    Map<String, Decimal>? adjustments,
+  }) => {
+    'group_id': groupId,
+    'payer_id': payerId,
+    'description': description,
+    'total_amount': totalAmount.toString(),
+    'split_strategy': strategy.wireValue,
+    'participant_ids': ?participantIds,
+    'amounts': ?amounts?.map((k, v) => MapEntry(k, v.toString())),
+    'percentages': ?percentages?.map((k, v) => MapEntry(k, v.toString())),
+    'shares': ?shares?.map((k, v) => MapEntry(k, v.toString())),
+    'adjustments': ?adjustments?.map((k, v) => MapEntry(k, v.toString())),
+  };
+
+  static Future<Expense> createExpense({
+    required String groupId,
+    required String payerId,
+    required String description,
+    required Decimal totalAmount,
+    required SplitStrategy strategy,
+    List<String>? participantIds,
+    Map<String, Decimal>? amounts,
+    Map<String, Decimal>? percentages,
+    Map<String, Decimal>? shares,
+    Map<String, Decimal>? adjustments,
+  }) async {
+    final res = await http.post(
+      _uri('/expenses'),
+      headers: _headers,
+      body: jsonEncode(
+        _expenseBody(
+          groupId: groupId,
+          payerId: payerId,
+          description: description,
+          totalAmount: totalAmount,
+          strategy: strategy,
+          participantIds: participantIds,
+          amounts: amounts,
+          percentages: percentages,
+          shares: shares,
+          adjustments: adjustments,
+        ),
+      ),
+    );
+    if (res.statusCode != 201) _throwFor(res);
+    return Expense.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  static Future<Expense> updateExpense({
+    required String expenseId,
+    required String groupId,
+    required String payerId,
+    required String description,
+    required Decimal totalAmount,
+    required SplitStrategy strategy,
+    List<String>? participantIds,
+    Map<String, Decimal>? amounts,
+    Map<String, Decimal>? percentages,
+    Map<String, Decimal>? shares,
+    Map<String, Decimal>? adjustments,
+  }) async {
+    final res = await http.put(
+      _uri('/expenses/$expenseId'),
+      headers: _headers,
+      body: jsonEncode(
+        _expenseBody(
+          groupId: groupId,
+          payerId: payerId,
+          description: description,
+          totalAmount: totalAmount,
+          strategy: strategy,
+          participantIds: participantIds,
+          amounts: amounts,
+          percentages: percentages,
+          shares: shares,
+          adjustments: adjustments,
+        ),
+      ),
+    );
+    if (res.statusCode != 200) _throwFor(res);
+    return Expense.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  static Future<List<Expense>> listExpenses(String groupId) async {
+    final res = await http.get(_uri('/expenses', {'group_id': groupId}));
+    if (res.statusCode != 200) _throwFor(res);
+    return (jsonDecode(res.body) as List)
+        .map((e) => Expense.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<Expense> getExpense(String expenseId) async {
+    final res = await http.get(_uri('/expenses/$expenseId'));
+    if (res.statusCode != 200) _throwFor(res);
+    return Expense.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  static Future<void> deleteExpense(String expenseId) async {
+    final res = await http.delete(_uri('/expenses/$expenseId'));
+    if (res.statusCode != 204) _throwFor(res);
+  }
+
+  // ---------- settlements ---------------------------------------------------
+
+  static Future<Settlement> createSettlement({
+    required String groupId,
+    required String debtorId,
+    required String creditorId,
+    required Decimal amount,
+  }) async {
+    final res = await http.post(
+      _uri('/settlements'),
+      headers: _headers,
+      body: jsonEncode({
+        'group_id': groupId,
+        'debtor_id': debtorId,
+        'creditor_id': creditorId,
+        'amount': amount.toString(),
+      }),
+    );
+    if (res.statusCode != 201) _throwFor(res);
+    return Settlement.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  static Future<List<Settlement>> listSettlements(String groupId) async {
+    final res = await http.get(_uri('/settlements', {'group_id': groupId}));
+    if (res.statusCode != 200) _throwFor(res);
+    return (jsonDecode(res.body) as List)
+        .map((e) => Settlement.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  // ---------- balances --------------------------------------------------------
+
+  static Future<GroupBalances> getBalances(String groupId) async {
+    final res = await http.get(_uri('/balances/$groupId'));
+    if (res.statusCode != 200) _throwFor(res);
+    return GroupBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+}
