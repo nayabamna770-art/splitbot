@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:flutter/cupertino.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../core/haptics.dart';
 import '../models/models.dart';
+import '../services/avatar_service.dart';
 import '../services/friends_service.dart';
 import '../services/groups_service.dart';
 import '../services/user_service.dart';
+import '../widgets/user_avatar.dart';
 
 const _currencies = ['PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR'];
 
@@ -26,6 +31,54 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   late final _nameController = TextEditingController(text: widget.groupName);
   Future<(Group?, List<AppUser>, List<FriendRequest>, String?)>? _data;
   bool _busy = false;
+  bool _uploadingAvatar = false;
+
+  Future<void> _pickGroupAvatar() async {
+    AppHaptics.light();
+    final source = await showCupertinoModalPopup<ImageSource>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(context).pop(ImageSource.camera),
+            child: const Text('Take Photo'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(context).pop(ImageSource.gallery),
+            child: const Text('Choose from Library'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (source == null) return;
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 800,
+      maxHeight: 800,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() => _uploadingAvatar = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+      await AvatarService.uploadForGroup(
+        groupId: widget.groupId,
+        bytes: Uint8List.fromList(bytes),
+        extension: ext,
+      );
+      _load();
+    } catch (e) {
+      if (mounted) _showError('Couldn’t update group photo', e);
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
 
   @override
   void initState() {
@@ -272,6 +325,41 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
 
                   return ListView(
                     children: [
+                      const SizedBox(height: 8),
+                      Center(
+                        child: GestureDetector(
+                          onTap: _uploadingAvatar ? null : _pickGroupAvatar,
+                          child: Stack(
+                            alignment: Alignment.bottomRight,
+                            children: [
+                              _uploadingAvatar
+                                  ? const SizedBox(
+                                      width: 76,
+                                      height: 76,
+                                      child: Center(child: CupertinoActivityIndicator()),
+                                    )
+                                  : UserAvatar(url: group?.avatarUrl, size: 76),
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: CupertinoColors.activeBlue.resolveFrom(context),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: CupertinoColors.systemBackground.resolveFrom(context),
+                                    width: 2,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.camera_fill,
+                                  size: 14,
+                                  color: CupertinoColors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       CupertinoListSection.insetGrouped(
                         header: const Text('GROUP NAME'),
                         children: [

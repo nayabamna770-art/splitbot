@@ -42,6 +42,7 @@ class Group {
     required this.currency,
     this.whatsappGroupId,
     this.createdBy,
+    this.avatarUrl,
   });
 
   factory Group.fromJson(Map<String, dynamic> json) => Group(
@@ -50,6 +51,7 @@ class Group {
     currency: json['currency'] as String? ?? 'PKR',
     whatsappGroupId: json['whatsapp_group_id'] as String?,
     createdBy: json['created_by'] as String?,
+    avatarUrl: json['avatar_url'] as String?,
   );
 
   final String id;
@@ -57,6 +59,7 @@ class Group {
   final String currency;
   final String? whatsappGroupId;
   final String? createdBy;
+  final String? avatarUrl;
 }
 
 /// A friendship's status from `public.friend_requests`.

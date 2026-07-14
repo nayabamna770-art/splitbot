@@ -107,6 +107,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
                   children: [
                     for (final group in groups)
                       CupertinoListTile.notched(
+                        leading: UserAvatar(
+                          url: group.avatarUrl,
+                          fallbackIcon: CupertinoIcons.person_3_fill,
+                        ),
                         title: Text(group.groupName),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _openGroup(group),

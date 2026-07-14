@@ -3,15 +3,21 @@ import 'package:flutter/cupertino.dart';
 /// Small circular profile photo, falling back to a generic person glyph
 /// when the user has none set or the image fails to load.
 class UserAvatar extends StatelessWidget {
-  const UserAvatar({super.key, required this.url, this.size = 36});
+  const UserAvatar({
+    super.key,
+    required this.url,
+    this.size = 36,
+    this.fallbackIcon = CupertinoIcons.person_crop_circle_fill,
+  });
 
   final String? url;
   final double size;
+  final IconData fallbackIcon;
 
   @override
   Widget build(BuildContext context) {
     final placeholder = Icon(
-      CupertinoIcons.person_crop_circle_fill,
+      fallbackIcon,
       size: size,
       color: CupertinoColors.systemGrey2.resolveFrom(context),
     );
