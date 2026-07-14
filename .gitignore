@@ -49,6 +49,10 @@ google-services.json
 GoogleService-Info.plist
 lib/firebase_options.dart
 
+# Local Supabase config (contains real project URL/key defaults) — copy from
+# lib/core/env.dart.example, which stays committed as the template.
+lib/core/env.dart
+
 # OS / editor
 .DS_Store
 .idea/
