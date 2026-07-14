@@ -1,0 +1,331 @@
+import 'package:flutter/cupertino.dart';
+
+import '../models/models.dart';
+import '../services/friends_service.dart';
+
+/// Friends (PRD scope extension, 2026-07-14 — owner wants a Splitwise-style
+/// friend-request system instead of open/UUID-based group joining): your
+/// accepted friends, incoming requests to accept/decline, outgoing requests
+/// you can cancel, and a search sheet to send new requests by email/phone.
+class FriendsScreen extends StatefulWidget {
+  const FriendsScreen({super.key});
+
+  @override
+  State<FriendsScreen> createState() => _FriendsScreenState();
+}
+
+class _FriendsScreenState extends State<FriendsScreen> {
+  Future<(List<FriendRequest>, List<FriendRequest>, List<FriendRequest>)>? _data;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    if (!mounted) return;
+    setState(() {
+      _data = (
+        FriendsService.friends(),
+        FriendsService.incomingRequests(),
+        FriendsService.outgoingRequests(),
+      ).wait;
+    });
+  }
+
+  Future<void> _openAddFriend() async {
+    final sent = await Navigator.of(context).push<bool>(
+      CupertinoPageRoute<bool>(builder: (_) => const _AddFriendScreen()),
+    );
+    if (sent == true) _load();
+  }
+
+  Future<void> _respond(FriendRequest request, bool accept) async {
+    try {
+      if (accept) {
+        await FriendsService.acceptRequest(request.id);
+      } else {
+        await FriendsService.declineRequest(request.id);
+      }
+      _load();
+    } catch (e) {
+      if (mounted) _showError(context, e);
+    }
+  }
+
+  Future<void> _removeOrCancel(FriendRequest request) async {
+    try {
+      await FriendsService.removeOrCancel(request.id);
+      _load();
+    } catch (e) {
+      if (mounted) _showError(context, e);
+    }
+  }
+
+  static void _showError(BuildContext context, Object e) {
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: const Text('Something went wrong'),
+        content: Text('$e'),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoPageScaffold(
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      child: CustomScrollView(
+        slivers: [
+          CupertinoSliverNavigationBar(
+            largeTitle: const Text('Friends'),
+            trailing: CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: _openAddFriend,
+              child: const Icon(CupertinoIcons.person_add_solid),
+            ),
+          ),
+          CupertinoSliverRefreshControl(onRefresh: () async => _load()),
+          SliverToBoxAdapter(
+            child: FutureBuilder<(List<FriendRequest>, List<FriendRequest>, List<FriendRequest>)>(
+              future: _data,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Padding(
+                    padding: EdgeInsets.only(top: 60),
+                    child: Center(child: CupertinoActivityIndicator()),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(child: Text('Couldn’t load friends: ${snapshot.error}')),
+                  );
+                }
+                final (friends, incoming, outgoing) = snapshot.data!;
+                return Column(
+                  children: [
+                    if (incoming.isNotEmpty)
+                      CupertinoListSection.insetGrouped(
+                        header: const Text('REQUESTS'),
+                        children: [
+                          for (final r in incoming)
+                            CupertinoListTile.notched(
+                              title: Text(r.otherUser.displayName),
+                              subtitle: Text(r.otherUser.email ?? ''),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CupertinoButton(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    onPressed: () => _respond(r, true),
+                                    child: const Text('Accept'),
+                                  ),
+                                  CupertinoButton(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    onPressed: () => _respond(r, false),
+                                    child: Text(
+                                      'Decline',
+                                      style: TextStyle(
+                                        color: CupertinoColors.systemRed.resolveFrom(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    if (outgoing.isNotEmpty)
+                      CupertinoListSection.insetGrouped(
+                        header: const Text('SENT'),
+                        children: [
+                          for (final r in outgoing)
+                            CupertinoListTile.notched(
+                              title: Text(r.otherUser.displayName),
+                              subtitle: const Text('Pending'),
+                              trailing: CupertinoButton(
+                                padding: EdgeInsets.zero,
+                                onPressed: () => _removeOrCancel(r),
+                                child: const Text('Cancel'),
+                              ),
+                            ),
+                        ],
+                      ),
+                    CupertinoListSection.insetGrouped(
+                      header: const Text('FRIENDS'),
+                      children: friends.isEmpty
+                          ? [
+                              const CupertinoListTile.notched(
+                                title: Text('No friends yet — tap 👤+ to add one.'),
+                              ),
+                            ]
+                          : [
+                              for (final r in friends)
+                                CupertinoListTile.notched(
+                                  title: Text(r.otherUser.displayName),
+                                  subtitle: Text(r.otherUser.email ?? ''),
+                                  onTap: () => _confirmRemove(r),
+                                ),
+                            ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmRemove(FriendRequest r) async {
+    final confirmed = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        title: Text('Remove ${r.otherUser.displayName} as a friend?'),
+        message: const Text(
+          'They’ll be removed from any groups you both share the next time membership changes — existing shared groups are unaffected.',
+        ),
+        actions: [
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (confirmed == true) _removeOrCancel(r);
+  }
+}
+
+class _AddFriendScreen extends StatefulWidget {
+  const _AddFriendScreen();
+
+  @override
+  State<_AddFriendScreen> createState() => _AddFriendScreenState();
+}
+
+class _AddFriendScreenState extends State<_AddFriendScreen> {
+  final _controller = TextEditingController();
+  Future<List<AppUser>>? _results;
+  final _sentTo = <String>{};
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _search(String query) {
+    setState(() {
+      _results = FriendsService.searchUsers(query);
+    });
+  }
+
+  Future<void> _send(AppUser user) async {
+    try {
+      await FriendsService.sendRequest(user.id);
+      if (mounted) setState(() => _sentTo.add(user.id));
+    } catch (e) {
+      if (mounted) {
+        await showCupertinoDialog<void>(
+          context: context,
+          builder: (context) => CupertinoAlertDialog(
+            title: const Text('Couldn’t send request'),
+            content: Text('$e'),
+            actions: [
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoPageScaffold(
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      navigationBar: CupertinoNavigationBar(
+        middle: const Text('Add Friend'),
+        trailing: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: () => Navigator.of(context).pop(_sentTo.isNotEmpty),
+          child: const Text('Done'),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: CupertinoSearchTextField(
+                controller: _controller,
+                placeholder: 'Search by email or phone',
+                onChanged: _search,
+                onSubmitted: _search,
+              ),
+            ),
+            Expanded(
+              child: _results == null
+                  ? const Center(
+                      child: Text('Type an email or phone number to find someone.'),
+                    )
+                  : FutureBuilder<List<AppUser>>(
+                      future: _results,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const Center(child: CupertinoActivityIndicator());
+                        }
+                        final results = snapshot.data ?? [];
+                        if (results.isEmpty) {
+                          return const Center(child: Text('No matches.'));
+                        }
+                        return ListView(
+                          children: [
+                            CupertinoListSection.insetGrouped(
+                              children: [
+                                for (final u in results)
+                                  CupertinoListTile.notched(
+                                    title: Text(u.displayName),
+                                    subtitle: Text(u.email ?? u.whatsappPhone ?? ''),
+                                    trailing: _sentTo.contains(u.id)
+                                        ? const Text('Sent')
+                                        : CupertinoButton(
+                                            padding: EdgeInsets.zero,
+                                            onPressed: () => _send(u),
+                                            child: const Text('Add'),
+                                          ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

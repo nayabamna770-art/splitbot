@@ -16,6 +16,7 @@ class AppUser {
     required this.displayName,
     this.avatarUrl,
     this.whatsappPhone,
+    this.email,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
@@ -23,12 +24,14 @@ class AppUser {
     displayName: json['display_name'] as String,
     avatarUrl: json['avatar_url'] as String?,
     whatsappPhone: json['whatsapp_phone'] as String?,
+    email: json['email'] as String?,
   );
 
   final String id;
   final String displayName;
   final String? avatarUrl;
   final String? whatsappPhone;
+  final String? email;
 }
 
 /// `public.groups` row.
@@ -38,6 +41,7 @@ class Group {
     required this.groupName,
     required this.currency,
     this.whatsappGroupId,
+    this.createdBy,
   });
 
   factory Group.fromJson(Map<String, dynamic> json) => Group(
@@ -45,12 +49,64 @@ class Group {
     groupName: json['group_name'] as String,
     currency: json['currency'] as String? ?? 'PKR',
     whatsappGroupId: json['whatsapp_group_id'] as String?,
+    createdBy: json['created_by'] as String?,
   );
 
   final String id;
   final String groupName;
   final String currency;
   final String? whatsappGroupId;
+  final String? createdBy;
+}
+
+/// A friendship's status from `public.friend_requests`.
+enum FriendRequestStatus { pending, accepted, declined }
+
+extension FriendRequestStatusJson on FriendRequestStatus {
+  String get wireValue => switch (this) {
+    FriendRequestStatus.pending => 'pending',
+    FriendRequestStatus.accepted => 'accepted',
+    FriendRequestStatus.declined => 'declined',
+  };
+
+  static FriendRequestStatus fromWire(String value) => switch (value) {
+    'pending' => FriendRequestStatus.pending,
+    'accepted' => FriendRequestStatus.accepted,
+    'declined' => FriendRequestStatus.declined,
+    _ => throw ArgumentError('Unknown friend request status: $value'),
+  };
+}
+
+/// `public.friend_requests` row, with the other party's profile embedded
+/// (queried via a PostgREST resource-embedding join — see FriendsService).
+class FriendRequest {
+  const FriendRequest({
+    required this.id,
+    required this.requesterId,
+    required this.addresseeId,
+    required this.status,
+    required this.createdAt,
+    required this.otherUser,
+  });
+
+  factory FriendRequest.fromJson(
+    Map<String, dynamic> json, {
+    required String otherUserKey,
+  }) => FriendRequest(
+    id: json['id'] as String,
+    requesterId: json['requester_id'] as String,
+    addresseeId: json['addressee_id'] as String,
+    status: FriendRequestStatusJson.fromWire(json['status'] as String),
+    createdAt: DateTime.parse(json['created_at'] as String),
+    otherUser: AppUser.fromJson(json[otherUserKey] as Map<String, dynamic>),
+  );
+
+  final String id;
+  final String requesterId;
+  final String addresseeId;
+  final FriendRequestStatus status;
+  final DateTime createdAt;
+  final AppUser otherUser;
 }
 
 /// The five Splitwise split strategies (ARCHITECTURE.md §4).

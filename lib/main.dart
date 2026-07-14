@@ -8,6 +8,7 @@ import 'core/env.dart';
 import 'core/theme.dart';
 import 'screens/account_screen.dart';
 import 'screens/auth/welcome_screen.dart';
+import 'screens/friends_screen.dart';
 import 'screens/groups_screen.dart';
 import 'screens/not_configured_screen.dart';
 import 'services/auth_service.dart';
@@ -82,7 +83,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 }
 
-/// Bottom-tab shell: Groups | Activity | Account.
+/// Bottom-tab shell: Groups | Friends | Activity | Account.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key});
 
@@ -95,6 +96,11 @@ class HomeShell extends StatelessWidget {
             icon: Icon(CupertinoIcons.person_3),
             activeIcon: Icon(CupertinoIcons.person_3_fill),
             label: 'Groups',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(CupertinoIcons.person_2),
+            activeIcon: Icon(CupertinoIcons.person_2_fill),
+            label: 'Friends',
           ),
           BottomNavigationBarItem(
             icon: Icon(CupertinoIcons.list_bullet),
@@ -111,7 +117,8 @@ class HomeShell extends StatelessWidget {
         return CupertinoTabView(
           builder: (context) => switch (index) {
             0 => const GroupsScreen(),
-            1 => const _PlaceholderTab(title: 'Activity'),
+            1 => const FriendsScreen(),
+            2 => const _PlaceholderTab(title: 'Activity'),
             _ => const AccountScreen(),
           },
         );

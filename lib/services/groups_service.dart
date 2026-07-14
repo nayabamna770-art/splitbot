@@ -23,17 +23,22 @@ abstract final class GroupsService {
         .toList();
   }
 
-  /// Creates a group and adds the caller as its first member.
+  /// Creates a group, adds the caller as its first member, and adds the
+  /// given friends too (Splitwise-style: you pick who's in the group from
+  /// people you're already friends with — no open/UUID-based joining, see
+  /// backend/migrations/004_friends.sql). Every id in [friendUserIds] must
+  /// be an accepted friend of the caller or the membership insert is
+  /// rejected by RLS.
   ///
-  /// The id is generated client-side rather than left to the DB default and
-  /// read back via `.select()` — RLS's `groups_select` policy requires group
-  /// membership to see a row, but membership doesn't exist until the second
-  /// insert below, so a chained `insert().select()` (which does an implicit
-  /// `RETURNING`, itself subject to the SELECT policy) fails with "new row
-  /// violates row-level security policy" even though the INSERT itself is
-  /// allowed. Knowing the id upfront sidesteps the ordering problem entirely
-  /// — confirmed via a live RLS repro against the Supabase project.
-  static Future<Group> createGroup(String name) async {
+  /// The group id is generated client-side rather than left to the DB
+  /// default and read back via `.select()` — RLS's `groups_select` policy
+  /// requires group membership to see a row, but membership doesn't exist
+  /// until the membership insert below, so a chained `insert().select()`
+  /// (implicit `RETURNING`, itself subject to the SELECT policy) fails with
+  /// "new row violates row-level security policy" even though the INSERT
+  /// itself is allowed. Knowing the id upfront sidesteps the ordering
+  /// problem entirely — confirmed via a live RLS repro against the project.
+  static Future<Group> createGroup(String name, {List<String> friendUserIds = const []}) async {
     final userId = await UserService.currentPublicUserId();
     if (userId == null) {
       throw StateError('Not signed in.');
@@ -42,12 +47,25 @@ abstract final class GroupsService {
     await SupabaseService.client.from('groups').insert({
       'id': id,
       'group_name': name,
+      'created_by': userId,
     });
     await SupabaseService.client
         .from('group_memberships')
         .insert({'group_id': id, 'user_id': userId});
-    return Group(id: id, groupName: name, currency: 'PKR');
+    for (final friendId in friendUserIds) {
+      await SupabaseService.client
+          .from('group_memberships')
+          .insert({'group_id': id, 'user_id': friendId});
+    }
+    return Group(id: id, groupName: name, currency: 'PKR', createdBy: userId);
   }
+
+  /// Adds a friend to an existing group (RLS requires an accepted
+  /// friendship — see 004_friends.sql).
+  static Future<void> addMember(String groupId, String friendUserId) =>
+      SupabaseService.client
+          .from('group_memberships')
+          .insert({'group_id': groupId, 'user_id': friendUserId});
 
   /// Members of a group, for display names + the add-expense participant
   /// picker.

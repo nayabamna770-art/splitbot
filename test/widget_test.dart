@@ -27,11 +27,12 @@ void main() {
     expect(find.text('SplitBot isn’t set up yet'), findsOneWidget);
   });
 
-  testWidgets('tab shell shows the three tabs', (tester) async {
+  testWidgets('tab shell shows all four tabs', (tester) async {
     await tester.pumpWidget(wrap(const HomeShell()));
 
     expect(find.byType(CupertinoTabBar), findsOneWidget);
     expect(find.text('Groups'), findsWidgets);
+    expect(find.text('Friends'), findsWidgets);
     expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Account'), findsWidgets);
   });

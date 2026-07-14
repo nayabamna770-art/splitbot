@@ -2,11 +2,12 @@ import 'package:flutter/cupertino.dart';
 
 import '../models/models.dart';
 import '../services/groups_service.dart';
+import 'create_group_screen.dart';
 import 'group_dashboard_screen.dart';
 
 /// Group list screen (PRD FR-16): all groups the signed-in user belongs to.
-/// Tapping a group pushes [GroupDashboardScreen]. The "+" button creates a
-/// new group (name only — currency defaults server-side to PKR).
+/// Tapping a group pushes [GroupDashboardScreen]. The "+" button pushes
+/// [CreateGroupScreen] — name + pick members from your friends.
 class GroupsScreen extends StatefulWidget {
   const GroupsScreen({super.key});
 
@@ -30,56 +31,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Future<void> _createGroup() async {
-    final controller = TextEditingController();
-    final name = await showCupertinoDialog<String>(
-      context: context,
-      builder: (context) => CupertinoAlertDialog(
-        title: const Text('New Group'),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: CupertinoTextField(
-            controller: controller,
-            placeholder: 'Group name',
-            autofocus: true,
-            onSubmitted: (v) => Navigator.of(context).pop(v),
-          ),
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Create'),
-          ),
-        ],
-      ),
+    final created = await Navigator.of(context).push<bool>(
+      CupertinoPageRoute<bool>(builder: (_) => const CreateGroupScreen()),
     );
-    if (name == null || name.trim().isEmpty || !mounted) return;
-
-    try {
-      await GroupsService.createGroup(name.trim());
-      if (mounted) _load();
-    } catch (e) {
-      if (mounted) {
-        await showCupertinoDialog<void>(
-          context: context,
-          builder: (context) => CupertinoAlertDialog(
-            title: const Text('Couldn’t create group'),
-            content: Text('$e'),
-            actions: [
-              CupertinoDialogAction(
-                isDefaultAction: true,
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
-      }
-    }
+    if (created == true && mounted) _load();
   }
 
   @override
