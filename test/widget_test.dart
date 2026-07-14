@@ -1,15 +1,18 @@
 // Widget tests for the SplitBot shell + auth flow.
 //
-// Tests run WITHOUT Supabase credentials (Env placeholders are empty), so:
-// - the full app must show the "not configured" screen instead of crashing;
-// - shell/auth screens are pumped directly, and only paths that don't hit
-//   the network are exercised (client-side validation runs before any
-//   Supabase call).
+// `Env` now bakes in real Supabase credentials as compile-time defaults (see
+// core/env.dart), so `SplitBotApp` itself builds the live `AuthGate`, which
+// touches `Supabase.instance` — only initialized by `main()`, not in tests.
+// So these tests pump screens/shells directly rather than the full app, and
+// only exercise paths that don't hit the network (client-side validation
+// runs before any Supabase call). `NotConfiguredScreen` is still tested in
+// isolation since it's reachable whenever Env.isConfigured is false (e.g. a
+// build pointed at an empty --dart-define).
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:splitbot/main.dart';
+import 'package:splitbot/main.dart' show HomeShell;
 import 'package:splitbot/screens/auth/sign_up_screen.dart';
 import 'package:splitbot/screens/auth/welcome_screen.dart';
 import 'package:splitbot/screens/not_configured_screen.dart';
@@ -18,16 +21,11 @@ import 'package:splitbot/widgets/widgets.dart';
 Widget wrap(Widget child) => CupertinoApp(home: child);
 
 void main() {
-  testWidgets('unconfigured build shows the not-configured screen', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const SplitBotApp());
+  testWidgets('not-configured screen renders its message', (tester) async {
+    await tester.pumpWidget(wrap(const NotConfiguredScreen()));
 
     expect(find.byType(NotConfiguredScreen), findsOneWidget);
     expect(find.text('SplitBot isn’t set up yet'), findsOneWidget);
-    // No tab shell and no auth flow without credentials.
-    expect(find.byType(CupertinoTabBar), findsNothing);
-    expect(find.byType(WelcomeScreen), findsNothing);
   });
 
   testWidgets('tab shell shows the three tabs', (tester) async {
