@@ -15,12 +15,14 @@ class SettleUpScreen extends StatefulWidget {
   const SettleUpScreen({
     super.key,
     required this.groupId,
+    this.currency = 'PKR',
     this.prefillDebtorId,
     this.prefillCreditorId,
     this.prefillAmount,
   });
 
   final String groupId;
+  final String currency;
   final String? prefillDebtorId;
   final String? prefillCreditorId;
   final Decimal? prefillAmount;
@@ -177,6 +179,7 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                       ),
                       CupertinoTextFormFieldRow(
                         controller: _amountController,
+                        prefix: Text(widget.currency),
                         placeholder: 'Amount',
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       ),

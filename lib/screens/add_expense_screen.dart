@@ -20,9 +20,15 @@ import '../widgets/widgets.dart';
 /// of truth (it recomputes and rejects on mismatch), this UI just tries to
 /// catch mistakes before the round-trip.
 class AddExpenseScreen extends StatefulWidget {
-  const AddExpenseScreen({super.key, required this.groupId, this.expenseId});
+  const AddExpenseScreen({
+    super.key,
+    required this.groupId,
+    this.currency = 'PKR',
+    this.expenseId,
+  });
 
   final String groupId;
+  final String currency;
 
   /// Non-null when editing an existing expense.
   final String? expenseId;
@@ -262,6 +268,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                       ),
                       CupertinoTextFormFieldRow(
                         controller: _totalController,
+                        prefix: Text(widget.currency),
                         placeholder: 'Total amount',
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       ),

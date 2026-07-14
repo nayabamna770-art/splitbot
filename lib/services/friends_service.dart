@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../models/models.dart';
+import 'api_service.dart';
 import 'supabase_service.dart';
 import 'user_service.dart';
 
@@ -100,11 +103,32 @@ abstract final class FriendsService {
       'requester_id': myId,
       'addressee_id': otherUserId,
     });
+    unawaited(
+      ApiService.notifyFriendRequest(
+        requesterId: myId,
+        addresseeId: otherUserId,
+        event: 'sent',
+      ).catchError((_) {}),
+    );
   }
 
-  static Future<void> acceptRequest(String requestId) => SupabaseService.client
-      .from('friend_requests')
-      .update({'status': 'accepted'}).eq('id', requestId);
+  static Future<void> acceptRequest(String requestId) async {
+    final row = await SupabaseService.client
+        .from('friend_requests')
+        .select('requester_id, addressee_id')
+        .eq('id', requestId)
+        .single();
+    await SupabaseService.client
+        .from('friend_requests')
+        .update({'status': 'accepted'}).eq('id', requestId);
+    unawaited(
+      ApiService.notifyFriendRequest(
+        requesterId: row['requester_id'] as String,
+        addresseeId: row['addressee_id'] as String,
+        event: 'accepted',
+      ).catchError((_) {}),
+    );
+  }
 
   static Future<void> declineRequest(String requestId) => SupabaseService.client
       .from('friend_requests')

@@ -261,6 +261,7 @@ class ActivityItem {
     required this.id,
     required this.groupId,
     required this.groupName,
+    this.currency = 'PKR',
     required this.createdAt,
     required this.amount,
     this.description,
@@ -275,6 +276,7 @@ class ActivityItem {
     id: json['id'] as String,
     groupId: json['group_id'] as String,
     groupName: json['group_name'] as String,
+    currency: json['currency'] as String? ?? 'PKR',
     createdAt: DateTime.parse(json['created_at'] as String),
     amount: _decimal(json['amount']),
     description: json['description'] as String?,
@@ -288,6 +290,7 @@ class ActivityItem {
   final String id;
   final String groupId;
   final String groupName;
+  final String currency;
   final DateTime createdAt;
   final Decimal amount;
   final String? description;

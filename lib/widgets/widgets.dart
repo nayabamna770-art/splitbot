@@ -14,3 +14,4 @@ library;
 export 'empty_state.dart';
 export 'error_banner.dart';
 export 'google_sign_in_button.dart';
+export 'user_avatar.dart';

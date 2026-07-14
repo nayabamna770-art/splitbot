@@ -48,7 +48,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
     AppHaptics.light();
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => GroupDashboardScreen(groupId: group.id, groupName: group.groupName),
+        builder: (_) => GroupDashboardScreen(
+          groupId: group.id,
+          groupName: group.groupName,
+          currency: group.currency,
+        ),
       ),
     );
   }

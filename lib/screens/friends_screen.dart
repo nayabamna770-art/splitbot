@@ -167,6 +167,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         children: [
                           for (final r in incoming)
                             CupertinoListTile.notched(
+                              leading: UserAvatar(url: r.otherUser.avatarUrl),
                               title: Text(r.otherUser.displayName),
                               subtitle: Text(r.otherUser.email ?? ''),
                               trailing: Row(
@@ -198,6 +199,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         children: [
                           for (final r in outgoing)
                             CupertinoListTile.notched(
+                              leading: UserAvatar(url: r.otherUser.avatarUrl),
                               title: Text(r.otherUser.displayName),
                               subtitle: const Text('Pending'),
                               trailing: CupertinoButton(
@@ -214,6 +216,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         children: [
                           for (final r in friends)
                             CupertinoListTile.notched(
+                              leading: UserAvatar(url: r.otherUser.avatarUrl),
                               title: Text(r.otherUser.displayName),
                               subtitle: Text(r.otherUser.email ?? ''),
                               additionalInfo: _balanceLabel(context, balances[r.otherUser.id]),

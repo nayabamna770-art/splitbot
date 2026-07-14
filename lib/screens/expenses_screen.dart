@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
 
 import '../core/category_icons.dart';
+import '../core/currency.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
@@ -15,10 +16,16 @@ import 'expense_comments_screen.dart';
 /// group, each row showing description, payer, and total. Tapping a row
 /// shows the full split detail; edit/delete happens from there (PRD FR-3).
 class ExpensesScreen extends StatefulWidget {
-  const ExpensesScreen({super.key, required this.groupId, required this.groupName});
+  const ExpensesScreen({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+    this.currency = 'PKR',
+  });
 
   final String groupId;
   final String groupName;
+  final String currency;
 
   @override
   State<ExpensesScreen> createState() => _ExpensesScreenState();
@@ -59,6 +66,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         builder: (_) => _ExpenseDetailScreen(
           expense: expense,
           groupId: widget.groupId,
+          currency: widget.currency,
           nameOf: nameOf,
         ),
       ),
@@ -140,7 +148,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           '${nameOf[expense.payerId] ?? expense.payerId} paid · '
                           '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
                         ),
-                        additionalInfo: Text(expense.totalAmount.toStringAsFixed(2)),
+                        additionalInfo: Text(formatMoney(expense.totalAmount, widget.currency)),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _openDetail(expense, nameOf),
                       ),
@@ -159,11 +167,13 @@ class _ExpenseDetailScreen extends StatefulWidget {
   const _ExpenseDetailScreen({
     required this.expense,
     required this.groupId,
+    required this.currency,
     required this.nameOf,
   });
 
   final Expense expense;
   final String groupId;
+  final String currency;
   final Map<String, String> nameOf;
 
   @override
@@ -225,7 +235,11 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
     await Navigator.of(context, rootNavigator: true).push(
       CupertinoPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => AddExpenseScreen(groupId: widget.groupId, expenseId: widget.expense.id),
+        builder: (_) => AddExpenseScreen(
+          groupId: widget.groupId,
+          currency: widget.currency,
+          expenseId: widget.expense.id,
+        ),
       ),
     );
     if (mounted) Navigator.of(context).pop();
@@ -253,7 +267,7 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
               children: [
                 CupertinoListTile.notched(
                   title: const Text('Total'),
-                  additionalInfo: Text(expense.totalAmount.toStringAsFixed(2)),
+                  additionalInfo: Text(formatMoney(expense.totalAmount, widget.currency)),
                 ),
                 CupertinoListTile.notched(
                   title: const Text('Paid by'),
@@ -312,7 +326,7 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                 for (final split in expense.splits)
                   CupertinoListTile.notched(
                     title: Text(nameOf[split.userId] ?? split.userId),
-                    additionalInfo: Text(split.calculatedAmountOwed.toStringAsFixed(2)),
+                    additionalInfo: Text(formatMoney(split.calculatedAmountOwed, widget.currency)),
                   ),
               ],
             ),

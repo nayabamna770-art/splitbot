@@ -231,4 +231,28 @@ abstract final class ApiService {
         .map((e) => ActivityItem.fromJson(e as Map<String, dynamic>))
         .toList();
   }
+
+  // ---------- notifications ------------------------------------------------
+
+  /// Fire-and-forget: only the backend holds the Firebase service-account
+  /// key, so this is how the client (which writes friend_requests directly
+  /// to Supabase — see FriendsService) triggers the actual push. Callers
+  /// should swallow errors; a failed notification must never block the
+  /// underlying friend-request action.
+  static Future<void> notifyFriendRequest({
+    required String requesterId,
+    required String addresseeId,
+    required String event,
+  }) async {
+    if (!Env.isApiConfigured) return;
+    await http.post(
+      _uri('/notifications/friend-request'),
+      headers: _headers,
+      body: jsonEncode({
+        'requester_id': requesterId,
+        'addressee_id': addresseeId,
+        'event': event,
+      }),
+    );
+  }
 }

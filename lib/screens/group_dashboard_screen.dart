@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../core/currency.dart';
 import '../core/env.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
@@ -18,10 +19,16 @@ import 'settle_up_screen.dart';
 /// ARCHITECTURE.md §4). Entry points to the expense list, add-expense, and
 /// settle-up flows. Live-updates via Supabase realtime (PRD FR-17).
 class GroupDashboardScreen extends StatefulWidget {
-  const GroupDashboardScreen({super.key, required this.groupId, required this.groupName});
+  const GroupDashboardScreen({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+    this.currency = 'PKR',
+  });
 
   final String groupId;
   final String groupName;
+  final String currency;
 
   @override
   State<GroupDashboardScreen> createState() => _GroupDashboardScreenState();
@@ -62,7 +69,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     await Navigator.of(context, rootNavigator: true).push(
       CupertinoPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => AddExpenseScreen(groupId: widget.groupId),
+        builder: (_) => AddExpenseScreen(groupId: widget.groupId, currency: widget.currency),
       ),
     );
     _load();
@@ -72,7 +79,11 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     AppHaptics.light();
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => ExpensesScreen(groupId: widget.groupId, groupName: widget.groupName),
+        builder: (_) => ExpensesScreen(
+          groupId: widget.groupId,
+          groupName: widget.groupName,
+          currency: widget.currency,
+        ),
       ),
     );
   }
@@ -100,6 +111,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
         fullscreenDialog: true,
         builder: (_) => SettleUpScreen(
           groupId: widget.groupId,
+          currency: widget.currency,
           prefillDebtorId: s.debtorId,
           prefillCreditorId: s.creditorId,
           prefillAmount: s.amount,
@@ -181,7 +193,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
                   for (final entry in balances.balances.entries)
                     CupertinoListTile.notched(
                       title: Text(nameOf[entry.key] ?? entry.key),
-                      trailing: _AmountText(entry.value),
+                      trailing: _AmountText(entry.value, currency: widget.currency),
                     ),
                 ],
               ),
@@ -197,7 +209,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            _AmountText(s.amount, alwaysNeutral: true),
+                            _AmountText(s.amount, currency: widget.currency, alwaysNeutral: true),
                             const SizedBox(width: 8),
                             CupertinoButton(
                               padding: EdgeInsets.zero,
@@ -244,9 +256,10 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
 /// Signed money amount: green if positive (owed to them), red if negative
 /// (they owe), default label color for zero — per DESIGN.md's BalanceTile.
 class _AmountText extends StatelessWidget {
-  const _AmountText(this.amount, {this.alwaysNeutral = false});
+  const _AmountText(this.amount, {required this.currency, this.alwaysNeutral = false});
 
   final Decimal amount;
+  final String currency;
   final bool alwaysNeutral;
 
   @override
@@ -260,7 +273,7 @@ class _AmountText extends StatelessWidget {
       color = CupertinoColors.systemRed.resolveFrom(context);
     }
     return Text(
-      amount.toStringAsFixed(2),
+      formatMoney(amount, currency),
       style: TextStyle(color: color, fontWeight: FontWeight.w600),
     );
   }

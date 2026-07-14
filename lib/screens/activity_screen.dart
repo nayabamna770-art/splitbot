@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
 
 import '../core/category_icons.dart';
+import '../core/currency.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
@@ -118,7 +119,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         subtitle: Text(
                           '${item.groupName} · ${DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal())}',
                         ),
-                        additionalInfo: Text(item.amount.toStringAsFixed(2)),
+                        additionalInfo: Text(formatMoney(item.amount, item.currency)),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _openGroup(item.groupId, groups),
                       ),
