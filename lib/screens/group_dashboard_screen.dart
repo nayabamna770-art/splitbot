@@ -6,7 +6,7 @@ import '../core/currency.dart';
 import '../core/env.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
-import '../services/api_service.dart';
+import '../services/balances_service.dart';
 import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
 import '../widgets/widgets.dart';
@@ -70,7 +70,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
         operation: 'Load group dashboard',
         calls: ['getBalances', 'members'],
         call: () => (
-          ApiService.getBalances(widget.groupId),
+          BalancesService.getBalances(widget.groupId),
           GroupsService.members(widget.groupId),
         ).wait,
       );
