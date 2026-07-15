@@ -3,8 +3,8 @@ import 'package:flutter/cupertino.dart';
 
 import '../core/haptics.dart';
 import '../models/models.dart';
-import '../services/api_service.dart';
 import '../services/groups_service.dart';
+import '../services/supabase_service.dart';
 import '../widgets/widgets.dart';
 
 /// Settle-up flow (PRD FR-7, FR-16): record a cash/UPI settlement between a
@@ -103,11 +103,14 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
 
     setState(() => _submitting = true);
     try {
-      await ApiService.createSettlement(
-        groupId: widget.groupId,
-        debtorId: _debtorId!,
-        creditorId: _creditorId!,
-        amount: amount,
+      await SupabaseService.client.functions.invoke(
+        'create-settlement',
+        body: {
+          'group_id': widget.groupId,
+          'debtor_id': _debtorId!,
+          'creditor_id': _creditorId!,
+          'amount': amount.toString(),
+        },
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {

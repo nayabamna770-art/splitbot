@@ -5,7 +5,7 @@ import '../core/category_icons.dart';
 import '../core/currency.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
-import '../services/api_service.dart';
+import '../services/expenses_service.dart';
 import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
 import '../widgets/widgets.dart';
@@ -73,7 +73,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     if (_data == null && mounted) setState(() => _loading = true);
     try {
       final data = await (
-        ApiService.listExpenses(widget.groupId),
+        ExpensesService.listExpenses(widget.groupId),
         GroupsService.members(widget.groupId),
       ).wait;
       if (!mounted) return;
@@ -246,7 +246,7 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
     AppHaptics.medium();
     setState(() => _deleting = true);
     try {
-      await ApiService.deleteExpense(widget.expense.id);
+      await ExpensesService.deleteExpense(widget.expense.id);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {

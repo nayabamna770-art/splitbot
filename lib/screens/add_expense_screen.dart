@@ -7,7 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../core/category_icons.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
-import '../services/api_service.dart';
+import '../services/expenses_service.dart';
 import '../services/groups_service.dart';
 import '../services/receipt_service.dart';
 import '../services/user_service.dart';
@@ -83,7 +83,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       var strategy = SplitStrategy.equal;
 
       if (widget.expenseId != null) {
-        final expense = await ApiService.getExpense(widget.expenseId!);
+        final expense = await ExpensesService.getExpense(widget.expenseId!);
+        if (expense == null) throw StateError('Expense not found.');
         _descriptionController.text = expense.description;
         _totalController.text = expense.totalAmount.toString();
         payerId = expense.payerId;
@@ -237,15 +238,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     setState(() => _submitting = true);
     try {
       if (widget.expenseId != null) {
-        await ApiService.updateExpense(
+        await ExpensesService.updateExpense(
           expenseId: widget.expenseId!,
           groupId: widget.groupId,
           payments: payments,
           description: _descriptionController.text.trim(),
           totalAmount: total,
           strategy: _strategy,
-          participantIds:
-              _strategy == SplitStrategy.equal ||
+          participantIds: _strategy == SplitStrategy.equal ||
                   _strategy == SplitStrategy.adjustment
               ? _participantIds.toList()
               : null,
@@ -257,14 +257,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           receiptUrl: _receiptUrl,
         );
       } else {
-        await ApiService.createExpense(
+        await ExpensesService.createExpense(
           groupId: widget.groupId,
           payments: payments,
           description: _descriptionController.text.trim(),
           totalAmount: total,
           strategy: _strategy,
-          participantIds:
-              _strategy == SplitStrategy.equal ||
+          participantIds: _strategy == SplitStrategy.equal ||
                   _strategy == SplitStrategy.adjustment
               ? _participantIds.toList()
               : null,
