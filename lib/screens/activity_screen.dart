@@ -5,7 +5,7 @@ import '../core/category_icons.dart';
 import '../core/currency.dart';
 import '../core/haptics.dart';
 import '../models/models.dart';
-import '../services/api_service.dart';
+import '../services/activity_service.dart';
 import '../services/groups_service.dart';
 import '../services/user_service.dart';
 import '../widgets/widgets.dart';
@@ -57,7 +57,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final myId = await UserService.currentPublicUserId();
     if (myId == null) return (const <ActivityItem>[], const <Group>[]);
     final results = await (
-      ApiService.getActivity(myId),
+      ActivityService.getActivity(myId),
       GroupsService.myGroups(),
     ).wait;
     return results;
