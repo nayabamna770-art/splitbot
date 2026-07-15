@@ -5,7 +5,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../core/haptics.dart';
 import '../models/models.dart';
-import '../services/api_service.dart';
+import '../services/balances_service.dart';
 import '../services/friends_service.dart';
 import '../services/groups_service.dart';
 import '../services/user_service.dart';
@@ -73,7 +73,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final myId = await UserService.currentPublicUserId();
     if (myId != null) {
       try {
-        balances = (await ApiService.getFriendBalances(myId)).balances;
+        balances = (await BalancesService.getFriendBalances(myId)).balances;
       } catch (_) {
         // Balances are supplementary — friend list still renders without them.
       }
