@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../core/api_logger.dart';
 import '../models/models.dart';
 import 'supabase_service.dart';
 import 'user_service.dart';
@@ -14,17 +15,23 @@ abstract final class GroupsService {
   static Future<List<Group>> myGroups() async {
     final userId = await UserService.currentPublicUserId();
     if (userId == null) return [];
-    final rows = await SupabaseService.client
-        .from('group_memberships')
-        .select('groups(*)')
-        .eq('user_id', userId);
-    return (rows as List)
-        .map(
-          (r) => Group.fromJson(
-            (r as Map<String, dynamic>)['groups'] as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+    return ApiLogger.logSupabaseCall(
+      operation: 'SELECT groups',
+      table: 'group_memberships',
+      call: () async {
+        final rows = await SupabaseService.client
+            .from('group_memberships')
+            .select('groups(*)')
+            .eq('user_id', userId);
+        return (rows as List)
+            .map(
+              (r) => Group.fromJson(
+                (r as Map<String, dynamic>)['groups'] as Map<String, dynamic>,
+              ),
+            )
+            .toList();
+      },
+    );
   }
 
   /// Creates a group, adds the caller as its first member, and adds the
@@ -141,17 +148,23 @@ abstract final class GroupsService {
   /// Members of a group, for display names + the add-expense participant
   /// picker.
   static Future<List<AppUser>> members(String groupId) async {
-    final rows = await SupabaseService.client
-        .from('group_memberships')
-        .select('users(*)')
-        .eq('group_id', groupId);
-    return (rows as List)
-        .map(
-          (r) => AppUser.fromJson(
-            (r as Map<String, dynamic>)['users'] as Map<String, dynamic>,
-          ),
-        )
-        .toList();
+    return ApiLogger.logSupabaseCall(
+      operation: 'SELECT members',
+      table: 'group_memberships',
+      call: () async {
+        final rows = await SupabaseService.client
+            .from('group_memberships')
+            .select('users(*)')
+            .eq('group_id', groupId);
+        return (rows as List)
+            .map(
+              (r) => AppUser.fromJson(
+                (r as Map<String, dynamic>)['users'] as Map<String, dynamic>,
+              ),
+            )
+            .toList();
+      },
+    );
   }
 
   /// Renames a group. RLS `groups_update` allows any member, Splitwise-style

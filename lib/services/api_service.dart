@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/api_logger.dart';
 import '../core/env.dart';
 import '../models/models.dart';
 
@@ -190,11 +191,17 @@ abstract final class ApiService {
   }
 
   static Future<List<Expense>> listExpenses(String groupId) async {
-    final res = await _get(_uri('/expenses', {'group_id': groupId}));
-    if (res.statusCode != 200) _throwFor(res);
-    return (jsonDecode(res.body) as List)
-        .map((e) => Expense.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return ApiLogger.logBackendCall(
+      method: 'GET',
+      endpoint: '/expenses?group_id=$groupId',
+      call: () async {
+        final res = await _get(_uri('/expenses', {'group_id': groupId}));
+        if (res.statusCode != 200) _throwFor(res);
+        return (jsonDecode(res.body) as List)
+            .map((e) => Expense.fromJson(e as Map<String, dynamic>))
+            .toList();
+      },
+    );
   }
 
   static Future<Expense> getExpense(String expenseId) async {
@@ -240,16 +247,28 @@ abstract final class ApiService {
   // ---------- balances --------------------------------------------------------
 
   static Future<GroupBalances> getBalances(String groupId) async {
-    final res = await _get(_uri('/balances/$groupId'));
-    if (res.statusCode != 200) _throwFor(res);
-    return GroupBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    return ApiLogger.logBackendCall(
+      method: 'GET',
+      endpoint: '/balances/$groupId',
+      call: () async {
+        final res = await _get(_uri('/balances/$groupId'));
+        if (res.statusCode != 200) _throwFor(res);
+        return GroupBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      },
+    );
   }
 
   static Future<FriendBalances> getFriendBalances(String userId) async {
-    final res = await _get(_uri('/balances/friends/$userId'));
-    if (res.statusCode != 200) _throwFor(res);
-    return FriendBalances.fromJson(
-      jsonDecode(res.body) as Map<String, dynamic>,
+    return ApiLogger.logBackendCall(
+      method: 'GET',
+      endpoint: '/balances/friends/$userId',
+      call: () async {
+        final res = await _get(_uri('/balances/friends/$userId'));
+        if (res.statusCode != 200) _throwFor(res);
+        return FriendBalances.fromJson(
+          jsonDecode(res.body) as Map<String, dynamic>,
+        );
+      },
     );
   }
 
@@ -259,13 +278,19 @@ abstract final class ApiService {
     String userId, {
     int limit = 50,
   }) async {
-    final res = await _get(
-      _uri('/activity', {'user_id': userId, 'limit': '$limit'}),
+    return ApiLogger.logBackendCall(
+      method: 'GET',
+      endpoint: '/activity?user_id=$userId&limit=$limit',
+      call: () async {
+        final res = await _get(
+          _uri('/activity', {'user_id': userId, 'limit': '$limit'}),
+        );
+        if (res.statusCode != 200) _throwFor(res);
+        return (jsonDecode(res.body) as List)
+            .map((e) => ActivityItem.fromJson(e as Map<String, dynamic>))
+            .toList();
+      },
     );
-    if (res.statusCode != 200) _throwFor(res);
-    return (jsonDecode(res.body) as List)
-        .map((e) => ActivityItem.fromJson(e as Map<String, dynamic>))
-        .toList();
   }
 
   // ---------- notifications ------------------------------------------------

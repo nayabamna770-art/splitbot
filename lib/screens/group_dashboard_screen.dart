@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../core/api_logger.dart';
 import '../core/currency.dart';
 import '../core/env.dart';
 import '../core/haptics.dart';
@@ -65,10 +66,14 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
   Future<void> _load() async {
     if (_data == null && mounted) setState(() => _loading = true);
     try {
-      final data = await (
-        ApiService.getBalances(widget.groupId),
-        GroupsService.members(widget.groupId),
-      ).wait;
+      final data = await ApiLogger.logParallelCalls(
+        operation: 'Load group dashboard',
+        calls: ['getBalances', 'members'],
+        call: () => (
+          ApiService.getBalances(widget.groupId),
+          GroupsService.members(widget.groupId),
+        ).wait,
+      );
       if (!mounted) return;
       setState(() {
         _data = data;
