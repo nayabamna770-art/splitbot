@@ -41,9 +41,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _descriptionController = TextEditingController();
   final _totalController = TextEditingController();
   final _perPersonControllers = <String, TextEditingController>{};
+  final _paymentControllers = <String, TextEditingController>{};
 
   List<AppUser> _members = [];
   String? _payerId;
+  bool _multiplePayers = false;
   Set<String> _participantIds = {};
   SplitStrategy _strategy = SplitStrategy.equal;
   ExpenseCategory _category = ExpenseCategory.general;
@@ -67,6 +69,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     for (final c in _perPersonControllers.values) {
       c.dispose();
     }
+    for (final c in _paymentControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -86,6 +91,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         participantIds = expense.splits.map((s) => s.userId).toSet();
         _category = ExpenseCategoryJson.fromWire(expense.category);
         _receiptUrl = expense.receiptUrl;
+        if (expense.payments.length > 1) {
+          _multiplePayers = true;
+          for (final p in expense.payments) {
+            _paymentControllerFor(p.userId).text = p.amountPaid.toString();
+          }
+        }
         for (final split in expense.splits) {
           // ADJUSTMENT's per-person value isn't recoverable from the
           // response alone (it's folded into calculated_amount_owed along
@@ -126,6 +137,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
+  TextEditingController _paymentControllerFor(String userId) {
+    return _paymentControllers.putIfAbsent(userId, () => TextEditingController());
+  }
+
   Decimal? _decimalOrNull(String text) {
     final t = text.trim();
     if (t.isEmpty) return null;
@@ -148,13 +163,34 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       setState(() => _error = 'Enter a description.');
       return;
     }
-    if (_payerId == null) {
-      setState(() => _error = 'Choose who paid.');
-      return;
-    }
     if (_participantIds.isEmpty) {
       setState(() => _error = 'Select at least one participant.');
       return;
+    }
+
+    final Map<String, Decimal> payments;
+    if (_multiplePayers) {
+      final entered = <String, Decimal>{};
+      for (final m in _members) {
+        final v = _decimalOrNull(_paymentControllerFor(m.id).text);
+        if (v != null && v > Decimal.zero) entered[m.id] = v;
+      }
+      final sum = entered.values.fold(Decimal.zero, (a, b) => a + b);
+      if (entered.isEmpty) {
+        setState(() => _error = 'Enter how much at least one person paid.');
+        return;
+      }
+      if (sum != total) {
+        setState(() => _error = 'Payments sum to $sum, expected $total.');
+        return;
+      }
+      payments = entered;
+    } else {
+      if (_payerId == null) {
+        setState(() => _error = 'Choose who paid.');
+        return;
+      }
+      payments = {_payerId!: total};
     }
 
     Map<String, Decimal>? amounts;
@@ -204,7 +240,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         await ApiService.updateExpense(
           expenseId: widget.expenseId!,
           groupId: widget.groupId,
-          payerId: _payerId!,
+          payments: payments,
           description: _descriptionController.text.trim(),
           totalAmount: total,
           strategy: _strategy,
@@ -223,7 +259,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       } else {
         await ApiService.createExpense(
           groupId: widget.groupId,
-          payerId: _payerId!,
+          payments: payments,
           description: _descriptionController.text.trim(),
           totalAmount: total,
           strategy: _strategy,
@@ -330,21 +366,39 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   ),
                   CupertinoListSection.insetGrouped(
                     header: const Text('PAID BY'),
+                    footer: _multiplePayers
+                        ? Text(_paidByFooter())
+                        : null,
                     children: [
-                      for (final m in _members)
-                        CupertinoListTile.notched(
-                          title: Text(m.displayName),
-                          trailing: _payerId == m.id
-                              ? const Icon(
-                                  CupertinoIcons.check_mark,
-                                  color: CupertinoColors.activeBlue,
-                                )
-                              : null,
-                          onTap: () => setState(() {
-                            AppHaptics.selection();
-                            _payerId = m.id;
-                          }),
+                      if (_multiplePayers)
+                        for (final m in _members) _paymentRow(m)
+                      else
+                        for (final m in _members)
+                          CupertinoListTile.notched(
+                            title: Text(m.displayName),
+                            trailing: _payerId == m.id
+                                ? const Icon(
+                                    CupertinoIcons.check_mark,
+                                    color: CupertinoColors.activeBlue,
+                                  )
+                                : null,
+                            onTap: () => setState(() {
+                              AppHaptics.selection();
+                              _payerId = m.id;
+                            }),
+                          ),
+                      CupertinoListTile.notched(
+                        title: Text(
+                          _multiplePayers
+                              ? 'One person paid'
+                              : 'Split payment between people',
+                          style: const TextStyle(color: CupertinoColors.activeBlue),
                         ),
+                        onTap: () => setState(() {
+                          AppHaptics.selection();
+                          _multiplePayers = !_multiplePayers;
+                        }),
+                      ),
                     ],
                   ),
                   CupertinoListSection.insetGrouped(
@@ -485,6 +539,33 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     SplitStrategy.adjustment =>
       'Enter each person’s +/- adjustment from an equal split.',
   };
+
+  String _paidByFooter() {
+    final total = _decimalOrNull(_totalController.text);
+    var sum = Decimal.zero;
+    for (final m in _members) {
+      sum += _decimalOrNull(_paymentControllerFor(m.id).text) ?? Decimal.zero;
+    }
+    return total == null
+        ? 'Enter how much each person paid.'
+        : 'Payments total $sum of $total.';
+  }
+
+  Widget _paymentRow(AppUser m) {
+    return CupertinoListTile.notched(
+      title: Text(m.displayName),
+      trailing: SizedBox(
+        width: 90,
+        child: CupertinoTextField(
+          controller: _paymentControllerFor(m.id),
+          placeholder: '0.00',
+          textAlign: TextAlign.right,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
+    );
+  }
 
   Widget _participantRow(BuildContext context, AppUser m) {
     final selected = _participantIds.contains(m.id);

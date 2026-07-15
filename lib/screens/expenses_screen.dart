@@ -12,6 +12,21 @@ import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 import 'expense_comments_screen.dart';
 
+/// "Alice paid" / "Alice and Bob paid" / "Alice and 2 others paid" — reads
+/// naturally whether one or several people fronted the expense.
+String _payerSummary(Expense expense, Map<String, String> nameOf) {
+  final payers = expense.payments;
+  if (payers.length <= 1) {
+    return '${nameOf[expense.payerId] ?? expense.payerId} paid';
+  }
+  final first = nameOf[payers.first.userId] ?? payers.first.userId;
+  final rest = payers.length - 1;
+  final others = rest == 1
+      ? (nameOf[payers[1].userId] ?? payers[1].userId)
+      : '$rest others';
+  return '$first and $others paid';
+}
+
 /// Expense list + detail (PRD FR-4, FR-16): chronological expenses for a
 /// group, each row showing description, payer, and total. Tapping a row
 /// shows the full split detail; edit/delete happens from there (PRD FR-3).
@@ -167,7 +182,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         leading: Icon(iconForCategory(expense.category)),
                         title: Text(expense.description),
                         subtitle: Text(
-                          '${nameOf[expense.payerId] ?? expense.payerId} paid · '
+                          '${_payerSummary(expense, nameOf)} · '
                           '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
                         ),
                         additionalInfo: Text(
@@ -297,12 +312,25 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                     formatMoney(expense.totalAmount, widget.currency),
                   ),
                 ),
-                CupertinoListTile.notched(
-                  title: const Text('Paid by'),
-                  additionalInfo: Text(
-                    nameOf[expense.payerId] ?? expense.payerId,
-                  ),
-                ),
+                if (expense.payments.length <= 1)
+                  CupertinoListTile.notched(
+                    title: const Text('Paid by'),
+                    additionalInfo: Text(
+                      nameOf[expense.payerId] ?? expense.payerId,
+                    ),
+                  )
+                else
+                  for (final p in expense.payments)
+                    CupertinoListTile.notched(
+                      title: Text(
+                        p == expense.payments.first
+                            ? 'Paid by ${nameOf[p.userId] ?? p.userId}'
+                            : nameOf[p.userId] ?? p.userId,
+                      ),
+                      additionalInfo: Text(
+                        formatMoney(p.amountPaid, widget.currency),
+                      ),
+                    ),
                 CupertinoListTile.notched(
                   title: const Text('Split'),
                   additionalInfo: Text(expense.splitStrategy.label),

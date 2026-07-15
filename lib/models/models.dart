@@ -191,6 +191,21 @@ class ExpenseSplit {
   final Decimal? shareCoefficient;
 }
 
+/// `public.expense_payments` row — who fronted how much (independent of
+/// [ExpenseSplit], which is who owes how much). An expense can have more
+/// than one of these (Splitwise's "paid by 2+ people").
+class ExpensePayment {
+  const ExpensePayment({required this.userId, required this.amountPaid});
+
+  factory ExpensePayment.fromJson(Map<String, dynamic> json) => ExpensePayment(
+    userId: json['user_id'] as String,
+    amountPaid: _decimal(json['amount_paid']),
+  );
+
+  final String userId;
+  final Decimal amountPaid;
+}
+
 /// `public.expenses` row, with its splits (backend's ExpenseOut shape).
 class Expense {
   const Expense({
@@ -203,6 +218,7 @@ class Expense {
     required this.loggedVia,
     required this.createdAt,
     this.splits = const [],
+    this.payments = const [],
     this.category = 'general',
     this.receiptUrl,
   });
@@ -219,12 +235,17 @@ class Expense {
     splits: ((json['splits'] as List?) ?? const [])
         .map((e) => ExpenseSplit.fromJson(e as Map<String, dynamic>))
         .toList(),
+    payments: ((json['payments'] as List?) ?? const [])
+        .map((e) => ExpensePayment.fromJson(e as Map<String, dynamic>))
+        .toList(),
     category: json['category'] as String? ?? 'general',
     receiptUrl: json['receipt_url'] as String?,
   );
 
   final String id;
   final String groupId;
+  /// The primary payer (whoever paid the most) — display/notification use
+  /// only; see [payments] for the full, possibly multi-person, breakdown.
   final String payerId;
   final String description;
   final Decimal totalAmount;
@@ -232,6 +253,7 @@ class Expense {
   final TransactionOrigin loggedVia;
   final DateTime createdAt;
   final List<ExpenseSplit> splits;
+  final List<ExpensePayment> payments;
   final String category;
   final String? receiptUrl;
 }

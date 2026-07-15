@@ -88,7 +88,7 @@ abstract final class ApiService {
 
   static Map<String, dynamic> _expenseBody({
     required String groupId,
-    required String payerId,
+    required Map<String, Decimal> payments,
     required String description,
     required Decimal totalAmount,
     required SplitStrategy strategy,
@@ -101,7 +101,7 @@ abstract final class ApiService {
     String? receiptUrl,
   }) => {
     'group_id': groupId,
-    'payer_id': payerId,
+    'payments': payments.map((k, v) => MapEntry(k, v.toString())),
     'description': description,
     'total_amount': totalAmount.toString(),
     'split_strategy': strategy.wireValue,
@@ -116,7 +116,7 @@ abstract final class ApiService {
 
   static Future<Expense> createExpense({
     required String groupId,
-    required String payerId,
+    required Map<String, Decimal> payments,
     required String description,
     required Decimal totalAmount,
     required SplitStrategy strategy,
@@ -133,7 +133,7 @@ abstract final class ApiService {
       body: jsonEncode(
         _expenseBody(
           groupId: groupId,
-          payerId: payerId,
+          payments: payments,
           description: description,
           totalAmount: totalAmount,
           strategy: strategy,
@@ -154,7 +154,7 @@ abstract final class ApiService {
   static Future<Expense> updateExpense({
     required String expenseId,
     required String groupId,
-    required String payerId,
+    required Map<String, Decimal> payments,
     required String description,
     required Decimal totalAmount,
     required SplitStrategy strategy,
@@ -171,7 +171,7 @@ abstract final class ApiService {
       body: jsonEncode(
         _expenseBody(
           groupId: groupId,
-          payerId: payerId,
+          payments: payments,
           description: description,
           totalAmount: totalAmount,
           strategy: strategy,
