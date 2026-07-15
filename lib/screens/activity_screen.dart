@@ -21,7 +21,9 @@ class ActivityScreen extends StatefulWidget {
 }
 
 class _ActivityScreenState extends State<ActivityScreen> {
-  Future<(List<ActivityItem>, List<Group>)>? _data;
+  (List<ActivityItem>, List<Group>)? _data;
+  bool _loading = true;
+  Object? _error;
 
   @override
   void initState() {
@@ -29,17 +31,35 @@ class _ActivityScreenState extends State<ActivityScreen> {
     _load();
   }
 
-  void _load() {
-    if (!mounted) return;
-    setState(() {
-      _data = _fetch();
-    });
+  // Keeps the last-loaded feed visible during a refresh instead of
+  // blanking the screen behind a second spinner on top of
+  // CupertinoSliverRefreshControl's own one (see groups_screen.dart).
+  Future<void> _load() async {
+    if (_data == null && mounted) setState(() => _loading = true);
+    try {
+      final data = await _fetch();
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
   }
 
   Future<(List<ActivityItem>, List<Group>)> _fetch() async {
     final myId = await UserService.currentPublicUserId();
     if (myId == null) return (const <ActivityItem>[], const <Group>[]);
-    final results = await (ApiService.getActivity(myId), GroupsService.myGroups()).wait;
+    final results = await (
+      ApiService.getActivity(myId),
+      GroupsService.myGroups(),
+    ).wait;
     return results;
   }
 
@@ -65,38 +85,41 @@ class _ActivityScreenState extends State<ActivityScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       child: CustomScrollView(
         slivers: [
           const CupertinoSliverNavigationBar(largeTitle: Text('Activity')),
           CupertinoSliverRefreshControl(
             onRefresh: () async {
               AppHaptics.medium();
-              _load();
-              await _data;
+              await _load();
             },
           ),
           SliverToBoxAdapter(
-            child: FutureBuilder<(List<ActivityItem>, List<Group>)>(
-              future: _data,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
+            child: Builder(
+              builder: (context) {
+                if (_loading && _data == null) {
                   return const Padding(
                     padding: EdgeInsets.only(top: 60),
                     child: Center(child: CupertinoActivityIndicator()),
                   );
                 }
-                if (snapshot.hasError) {
+                if (_error != null && _data == null) {
                   return Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Center(child: Text('Couldn’t load activity: ${snapshot.error}')),
+                    child: Center(
+                      child: Text('Couldn’t load activity: $_error'),
+                    ),
                   );
                 }
-                final (items, groups) = snapshot.data!;
+                final (items, groups) = _data!;
                 if (items.isEmpty) {
                   return EmptyState(
                     icon: CupertinoIcons.list_bullet,
-                    message: 'No activity yet.\nExpenses and settlements will show up here.',
+                    message:
+                        'No activity yet.\nExpenses and settlements will show up here.',
                   );
                 }
                 return CupertinoListSection.insetGrouped(
@@ -119,7 +142,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         subtitle: Text(
                           '${item.groupName} · ${DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal())}',
                         ),
-                        additionalInfo: Text(formatMoney(item.amount, item.currency)),
+                        additionalInfo: Text(
+                          formatMoney(item.amount, item.currency),
+                        ),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _openGroup(item.groupId, groups),
                       ),

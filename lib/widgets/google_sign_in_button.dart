@@ -20,11 +20,11 @@ class GoogleSignInButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = CupertinoTheme.of(context).brightness ??
+    final brightness =
+        CupertinoTheme.of(context).brightness ??
         MediaQuery.platformBrightnessOf(context);
     final isDark = brightness == Brightness.dark;
-    final background =
-        isDark ? const Color(0xFF131314) : CupertinoColors.white;
+    final background = isDark ? const Color(0xFF131314) : CupertinoColors.white;
     final border = isDark ? const Color(0xFF8E918F) : const Color(0xFF747775);
     final label = isDark ? const Color(0xFFE3E3E3) : const Color(0xFF1F1F1F);
 

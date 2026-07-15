@@ -32,7 +32,9 @@ class ExpensesScreen extends StatefulWidget {
 }
 
 class _ExpensesScreenState extends State<ExpensesScreen> {
-  Future<(List<Expense>, List<AppUser>)>? _data;
+  (List<Expense>, List<AppUser>)? _data;
+  bool _loading = true;
+  Object? _error;
   GroupRealtimeSubscription? _sub;
   String _query = '';
 
@@ -49,14 +51,29 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     super.dispose();
   }
 
-  void _load() {
-    if (!mounted) return;
-    setState(() {
-      _data = (
+  // Keeps the last-loaded list visible during a refresh instead of
+  // blanking the screen behind a second spinner on top of
+  // CupertinoSliverRefreshControl's own one (see groups_screen.dart).
+  Future<void> _load() async {
+    if (_data == null && mounted) setState(() => _loading = true);
+    try {
+      final data = await (
         ApiService.listExpenses(widget.groupId),
         GroupsService.members(widget.groupId),
       ).wait;
-    });
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _openDetail(Expense expense, Map<String, String> nameOf) async {
@@ -77,15 +94,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       child: CustomScrollView(
         slivers: [
           CupertinoSliverNavigationBar(largeTitle: const Text('Expenses')),
           CupertinoSliverRefreshControl(
             onRefresh: () async {
               AppHaptics.medium();
-              _load();
-              await _data;
+              await _load();
             },
           ),
           SliverToBoxAdapter(
@@ -98,22 +116,23 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             ),
           ),
           SliverToBoxAdapter(
-            child: FutureBuilder<(List<Expense>, List<AppUser>)>(
-              future: _data,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
+            child: Builder(
+              builder: (context) {
+                if (_loading && _data == null) {
                   return const Padding(
                     padding: EdgeInsets.only(top: 60),
                     child: Center(child: CupertinoActivityIndicator()),
                   );
                 }
-                if (snapshot.hasError) {
+                if (_error != null && _data == null) {
                   return Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Center(child: Text('Couldn’t load expenses: ${snapshot.error}')),
+                    child: Center(
+                      child: Text('Couldn’t load expenses: $_error'),
+                    ),
                   );
                 }
-                final (allExpenses, members) = snapshot.data!;
+                final (allExpenses, members) = _data!;
                 final nameOf = {for (final m in members) m.id: m.displayName};
 
                 if (allExpenses.isEmpty) {
@@ -127,8 +146,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 final expenses = q.isEmpty
                     ? allExpenses
                     : allExpenses.where((e) {
-                        final category = ExpenseCategoryJson.fromWire(e.category).label.toLowerCase();
-                        return e.description.toLowerCase().contains(q) || category.contains(q);
+                        final category = ExpenseCategoryJson.fromWire(
+                          e.category,
+                        ).label.toLowerCase();
+                        return e.description.toLowerCase().contains(q) ||
+                            category.contains(q);
                       }).toList();
 
                 if (expenses.isEmpty) {
@@ -148,7 +170,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           '${nameOf[expense.payerId] ?? expense.payerId} paid · '
                           '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
                         ),
-                        additionalInfo: Text(formatMoney(expense.totalAmount, widget.currency)),
+                        additionalInfo: Text(
+                          formatMoney(expense.totalAmount, widget.currency),
+                        ),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _openDetail(expense, nameOf),
                       ),
@@ -250,7 +274,9 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
     final expense = widget.expense;
     final nameOf = widget.nameOf;
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       navigationBar: CupertinoNavigationBar(
         middle: Text(expense.description),
         trailing: CupertinoButton(
@@ -267,11 +293,15 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
               children: [
                 CupertinoListTile.notched(
                   title: const Text('Total'),
-                  additionalInfo: Text(formatMoney(expense.totalAmount, widget.currency)),
+                  additionalInfo: Text(
+                    formatMoney(expense.totalAmount, widget.currency),
+                  ),
                 ),
                 CupertinoListTile.notched(
                   title: const Text('Paid by'),
-                  additionalInfo: Text(nameOf[expense.payerId] ?? expense.payerId),
+                  additionalInfo: Text(
+                    nameOf[expense.payerId] ?? expense.payerId,
+                  ),
                 ),
                 CupertinoListTile.notched(
                   title: const Text('Split'),
@@ -280,7 +310,9 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                 CupertinoListTile.notched(
                   leading: Icon(iconForCategory(expense.category)),
                   title: const Text('Category'),
-                  additionalInfo: Text(ExpenseCategoryJson.fromWire(expense.category).label),
+                  additionalInfo: Text(
+                    ExpenseCategoryJson.fromWire(expense.category).label,
+                  ),
                 ),
               ],
             ),
@@ -313,7 +345,8 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                     AppHaptics.light();
                     Navigator.of(context).push(
                       CupertinoPageRoute<void>(
-                        builder: (_) => ExpenseCommentsScreen(expenseId: expense.id),
+                        builder: (_) =>
+                            ExpenseCommentsScreen(expenseId: expense.id),
                       ),
                     );
                   },
@@ -326,7 +359,9 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                 for (final split in expense.splits)
                   CupertinoListTile.notched(
                     title: Text(nameOf[split.userId] ?? split.userId),
-                    additionalInfo: Text(formatMoney(split.calculatedAmountOwed, widget.currency)),
+                    additionalInfo: Text(
+                      formatMoney(split.calculatedAmountOwed, widget.currency),
+                    ),
                   ),
               ],
             ),
@@ -337,7 +372,11 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
                       ? const Center(child: CupertinoActivityIndicator())
                       : Text(
                           'Delete Expense',
-                          style: TextStyle(color: CupertinoColors.systemRed.resolveFrom(context)),
+                          style: TextStyle(
+                            color: CupertinoColors.systemRed.resolveFrom(
+                              context,
+                            ),
+                          ),
                         ),
                   onTap: _deleting ? null : _confirmDelete,
                 ),

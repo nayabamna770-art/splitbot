@@ -43,7 +43,8 @@ Future<void> handleNotificationTap(
     }
     navigatorKey.currentState?.push(
       CupertinoPageRoute<void>(
-        builder: (_) => GroupDashboardScreen(groupId: groupId, groupName: groupName),
+        builder: (_) =>
+            GroupDashboardScreen(groupId: groupId, groupName: groupName),
       ),
     );
     return;

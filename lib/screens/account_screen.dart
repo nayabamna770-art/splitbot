@@ -78,8 +78,13 @@ class _AccountScreenState extends State<AccountScreen> {
     setState(() => _uploadingAvatar = true);
     try {
       final bytes = await picked.readAsBytes();
-      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
-      final url = await AvatarService.upload(bytes: Uint8List.fromList(bytes), extension: ext);
+      final ext = picked.name.contains('.')
+          ? picked.name.split('.').last
+          : 'jpg';
+      final url = await AvatarService.upload(
+        bytes: Uint8List.fromList(bytes),
+        extension: ext,
+      );
       if (mounted) setState(() => _avatarUrl = url);
     } catch (e) {
       if (mounted) {
@@ -181,35 +186,47 @@ class _AccountScreenState extends State<AccountScreen> {
                           width: 88,
                           height: 88,
                           child: _uploadingAvatar
-                              ? const Center(child: CupertinoActivityIndicator())
+                              ? const Center(
+                                  child: CupertinoActivityIndicator(),
+                                )
                               : _avatarUrl != null
-                                  ? Image.network(
-                                      _avatarUrl!,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stack) => Icon(
-                                        CupertinoIcons.person_crop_circle_fill,
-                                        size: 88,
-                                        color: CupertinoColors.systemGrey2.resolveFrom(context),
-                                      ),
-                                    )
-                                  : Icon(
-                                      CupertinoIcons.person_crop_circle_fill,
-                                      size: 88,
-                                      color: CupertinoColors.systemGrey2.resolveFrom(context),
-                                    ),
+                              ? Image.network(
+                                  _avatarUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stack) => Icon(
+                                    CupertinoIcons.person_crop_circle_fill,
+                                    size: 88,
+                                    color: CupertinoColors.systemGrey2
+                                        .resolveFrom(context),
+                                  ),
+                                )
+                              : Icon(
+                                  CupertinoIcons.person_crop_circle_fill,
+                                  size: 88,
+                                  color: CupertinoColors.systemGrey2
+                                      .resolveFrom(context),
+                                ),
                         ),
                       ),
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: CupertinoColors.activeBlue.resolveFrom(context),
+                          color: CupertinoColors.activeBlue.resolveFrom(
+                            context,
+                          ),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: CupertinoColors.systemBackground.resolveFrom(context),
+                            color: CupertinoColors.systemBackground.resolveFrom(
+                              context,
+                            ),
                             width: 2,
                           ),
                         ),
-                        child: const Icon(CupertinoIcons.camera_fill, size: 14, color: CupertinoColors.white),
+                        child: const Icon(
+                          CupertinoIcons.camera_fill,
+                          size: 14,
+                          color: CupertinoColors.white,
+                        ),
                       ),
                     ],
                   ),

@@ -61,13 +61,21 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
       if (!mounted) return;
       setState(() {
         _members = members;
-        _debtorId = widget.prefillDebtorId ?? (members.isNotEmpty ? members.first.id : null);
-        _creditorId = widget.prefillCreditorId ??
+        _debtorId =
+            widget.prefillDebtorId ??
+            (members.isNotEmpty ? members.first.id : null);
+        _creditorId =
+            widget.prefillCreditorId ??
             (members.length > 1 ? members[1].id : members.firstOrNull?.id);
         _loading = false;
       });
     } catch (e) {
-      if (mounted) setState(() { _error = '$e'; _loading = false; });
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -109,7 +117,11 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
     }
   }
 
-  Future<void> _pickMember(String title, String? current, void Function(String) onPicked) async {
+  Future<void> _pickMember(
+    String title,
+    String? current,
+    void Function(String) onPicked,
+  ) async {
     AppHaptics.light();
     final picked = await showCupertinoModalPopup<String>(
       context: context,
@@ -134,13 +146,19 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
     }
   }
 
-  String _nameOf(String? id) =>
-      _members.firstWhere((m) => m.id == id, orElse: () => const AppUser(id: '', displayName: '—')).displayName;
+  String _nameOf(String? id) => _members
+      .firstWhere(
+        (m) => m.id == id,
+        orElse: () => const AppUser(id: '', displayName: '—'),
+      )
+      .displayName;
 
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('Settle Up'),
         leading: CupertinoButton(
@@ -163,25 +181,37 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                 children: [
                   ErrorBanner(message: _error),
                   CupertinoListSection.insetGrouped(
-                    footer: const Text('Records that a payment happened — SplitBot never moves money.'),
+                    footer: const Text(
+                      'Records that a payment happened — SplitBot never moves money.',
+                    ),
                     children: [
                       CupertinoListTile.notched(
                         title: const Text('Paid by'),
                         additionalInfo: Text(_nameOf(_debtorId)),
                         trailing: const CupertinoListTileChevron(),
-                        onTap: () => _pickMember('Who paid?', _debtorId, (id) => _debtorId = id),
+                        onTap: () => _pickMember(
+                          'Who paid?',
+                          _debtorId,
+                          (id) => _debtorId = id,
+                        ),
                       ),
                       CupertinoListTile.notched(
                         title: const Text('Paid to'),
                         additionalInfo: Text(_nameOf(_creditorId)),
                         trailing: const CupertinoListTileChevron(),
-                        onTap: () => _pickMember('Who received it?', _creditorId, (id) => _creditorId = id),
+                        onTap: () => _pickMember(
+                          'Who received it?',
+                          _creditorId,
+                          (id) => _creditorId = id,
+                        ),
                       ),
                       CupertinoTextFormFieldRow(
                         controller: _amountController,
                         prefix: Text(widget.currency),
                         placeholder: 'Amount',
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                       ),
                     ],
                   ),

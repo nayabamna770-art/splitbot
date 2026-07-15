@@ -18,7 +18,11 @@ const _currencies = ['PKR', 'USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR'];
 /// the group outright. All writes go straight to Supabase via RLS — no
 /// backend computation involved (same rationale as GroupsService).
 class GroupSettingsScreen extends StatefulWidget {
-  const GroupSettingsScreen({super.key, required this.groupId, required this.groupName});
+  const GroupSettingsScreen({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+  });
 
   final String groupId;
   final String groupName;
@@ -66,7 +70,9 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     setState(() => _uploadingAvatar = true);
     try {
       final bytes = await picked.readAsBytes();
-      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+      final ext = picked.name.contains('.')
+          ? picked.name.split('.').last
+          : 'jpg';
       await AvatarService.uploadForGroup(
         groupId: widget.groupId,
         bytes: Uint8List.fromList(bytes),
@@ -156,13 +162,17 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     final friends = await FriendsService.friends();
     if (!mounted) return;
     final memberIds = members.map((m) => m.id).toSet();
-    final candidates = friends.where((f) => !memberIds.contains(f.otherUser.id)).toList();
+    final candidates = friends
+        .where((f) => !memberIds.contains(f.otherUser.id))
+        .toList();
     if (candidates.isEmpty) {
       await showCupertinoDialog<void>(
         context: context,
         builder: (context) => CupertinoAlertDialog(
           title: const Text('No friends to add'),
-          content: const Text('Everyone you’re friends with is already in this group.'),
+          content: const Text(
+            'Everyone you’re friends with is already in this group.',
+          ),
           actions: [
             CupertinoDialogAction(
               isDefaultAction: true,
@@ -206,7 +216,9 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
       builder: (context) => CupertinoActionSheet(
-        title: Text(isSelf ? 'Leave this group?' : 'Remove ${member.displayName}?'),
+        title: Text(
+          isSelf ? 'Leave this group?' : 'Remove ${member.displayName}?',
+        ),
         message: const Text(
           'Existing expenses and settlements stay recorded; only membership changes.',
         ),
@@ -299,7 +311,9 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('Group Settings'),
         leading: CupertinoButton(
@@ -311,14 +325,18 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
       child: SafeArea(
         child: _busy
             ? const Center(child: CupertinoActivityIndicator())
-            : FutureBuilder<(Group?, List<AppUser>, List<FriendRequest>, String?)>(
+            : FutureBuilder<
+                (Group?, List<AppUser>, List<FriendRequest>, String?)
+              >(
                 future: _data,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
                     return const Center(child: CupertinoActivityIndicator());
                   }
                   if (snapshot.hasError) {
-                    return Center(child: Text('Couldn’t load: ${snapshot.error}'));
+                    return Center(
+                      child: Text('Couldn’t load: ${snapshot.error}'),
+                    );
                   }
                   final (group, members, _, myId) = snapshot.data!;
                   final currency = group?.currency ?? 'PKR';
@@ -336,16 +354,21 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
                                   ? const SizedBox(
                                       width: 76,
                                       height: 76,
-                                      child: Center(child: CupertinoActivityIndicator()),
+                                      child: Center(
+                                        child: CupertinoActivityIndicator(),
+                                      ),
                                     )
                                   : UserAvatar(url: group?.avatarUrl, size: 76),
                               Container(
                                 padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
-                                  color: CupertinoColors.activeBlue.resolveFrom(context),
+                                  color: CupertinoColors.activeBlue.resolveFrom(
+                                    context,
+                                  ),
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: CupertinoColors.systemBackground.resolveFrom(context),
+                                    color: CupertinoColors.systemBackground
+                                        .resolveFrom(context),
                                     width: 2,
                                   ),
                                 ),
@@ -365,7 +388,10 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
                         children: [
                           CupertinoTextField(
                             controller: _nameController,
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
                             decoration: const BoxDecoration(),
                             textInputAction: TextInputAction.done,
                             onSubmitted: (_) => _saveName(),
@@ -393,7 +419,9 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
                               subtitle: m.id == myId ? const Text('You') : null,
                               trailing: Icon(
                                 CupertinoIcons.minus_circle,
-                                color: CupertinoColors.systemRed.resolveFrom(context),
+                                color: CupertinoColors.systemRed.resolveFrom(
+                                  context,
+                                ),
                               ),
                               onTap: () => _removeMember(m, myId),
                             ),
@@ -410,7 +438,11 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
                           CupertinoListTile.notched(
                             title: Text(
                               'Delete Group',
-                              style: TextStyle(color: CupertinoColors.systemRed.resolveFrom(context)),
+                              style: TextStyle(
+                                color: CupertinoColors.systemRed.resolveFrom(
+                                  context,
+                                ),
+                              ),
                             ),
                             onTap: _deleteGroup,
                           ),

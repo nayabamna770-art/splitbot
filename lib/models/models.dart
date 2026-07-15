@@ -43,6 +43,7 @@ class Group {
     this.whatsappGroupId,
     this.createdBy,
     this.avatarUrl,
+    this.isDirect = false,
   });
 
   factory Group.fromJson(Map<String, dynamic> json) => Group(
@@ -52,6 +53,7 @@ class Group {
     whatsappGroupId: json['whatsapp_group_id'] as String?,
     createdBy: json['created_by'] as String?,
     avatarUrl: json['avatar_url'] as String?,
+    isDirect: json['is_direct'] as bool? ?? false,
   );
 
   final String id;
@@ -60,6 +62,11 @@ class Group {
   final String? whatsappGroupId;
   final String? createdBy;
   final String? avatarUrl;
+
+  /// A friend-to-friend expense "group" (Splitwise's non-group expenses),
+  /// auto-created and hidden from the Groups list — see
+  /// backend/migrations/009_direct_groups.sql.
+  final bool isDirect;
 }
 
 /// A friendship's status from `public.friend_requests`.
@@ -132,6 +139,16 @@ extension SplitStrategyJson on SplitStrategy {
     SplitStrategy.adjustment => 'Adjustment',
   };
 
+  /// Compact label for tight spaces (the 5-way segmented control on Add
+  /// Expense) — "Adjustment" in particular overflowed/wrapped there.
+  String get shortLabel => switch (this) {
+    SplitStrategy.equal => 'Equal',
+    SplitStrategy.exact => 'Exact',
+    SplitStrategy.percent => '%',
+    SplitStrategy.shares => 'Shares',
+    SplitStrategy.adjustment => '+/-',
+  };
+
   static SplitStrategy fromWire(String value) => switch (value) {
     'EQUAL' => SplitStrategy.equal,
     'EXACT' => SplitStrategy.exact,
@@ -148,8 +165,9 @@ extension TransactionOriginJson on TransactionOrigin {
   String get wireValue =>
       this == TransactionOrigin.whatsapp ? 'WHATSAPP' : 'MOBILE_APP';
 
-  static TransactionOrigin fromWire(String value) =>
-      value == 'WHATSAPP' ? TransactionOrigin.whatsapp : TransactionOrigin.mobileApp;
+  static TransactionOrigin fromWire(String value) => value == 'WHATSAPP'
+      ? TransactionOrigin.whatsapp
+      : TransactionOrigin.mobileApp;
 }
 
 /// `public.expense_splits` row (or the backend's ExpenseSplitOut shape).
@@ -251,10 +269,11 @@ extension ExpenseCategoryJson on ExpenseCategory {
     ExpenseCategory.other => 'Other',
   };
 
-  static ExpenseCategory fromWire(String value) => ExpenseCategory.values.firstWhere(
-    (c) => c.name == value,
-    orElse: () => ExpenseCategory.general,
-  );
+  static ExpenseCategory fromWire(String value) =>
+      ExpenseCategory.values.firstWhere(
+        (c) => c.name == value,
+        orElse: () => ExpenseCategory.general,
+      );
 }
 
 /// A single entry in GET /activity — an expense or a settlement.

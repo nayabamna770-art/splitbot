@@ -20,10 +20,7 @@ class ErrorBanner extends StatelessWidget {
           : Container(
               width: double.infinity,
               margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: CupertinoColors.systemRed
                     .resolveFrom(context)

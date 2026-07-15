@@ -120,7 +120,8 @@ abstract final class FriendsService {
         .single();
     await SupabaseService.client
         .from('friend_requests')
-        .update({'status': 'accepted'}).eq('id', requestId);
+        .update({'status': 'accepted'})
+        .eq('id', requestId);
     unawaited(
       ApiService.notifyFriendRequest(
         requesterId: row['requester_id'] as String,
@@ -132,10 +133,13 @@ abstract final class FriendsService {
 
   static Future<void> declineRequest(String requestId) => SupabaseService.client
       .from('friend_requests')
-      .update({'status': 'declined'}).eq('id', requestId);
+      .update({'status': 'declined'})
+      .eq('id', requestId);
 
   /// Cancels a request you sent, or removes an accepted friendship
   /// (unfriend) — same delete policy covers both.
-  static Future<void> removeOrCancel(String requestId) =>
-      SupabaseService.client.from('friend_requests').delete().eq('id', requestId);
+  static Future<void> removeOrCancel(String requestId) => SupabaseService.client
+      .from('friend_requests')
+      .delete()
+      .eq('id', requestId);
 }

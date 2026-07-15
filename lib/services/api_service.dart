@@ -45,7 +45,9 @@ abstract final class ApiService {
     String detail;
     try {
       final body = jsonDecode(res.body);
-      detail = body is Map ? (body['detail']?.toString() ?? res.body) : res.body;
+      detail = body is Map
+          ? (body['detail']?.toString() ?? res.body)
+          : res.body;
     } catch (_) {
       detail = res.body;
     }
@@ -58,13 +60,17 @@ abstract final class ApiService {
   /// connections into a friendly [ApiException] instead of letting the UI
   /// spin forever or crash on an unhandled SocketException/TimeoutException
   /// (both real risks against a free-tier Vercel deployment's cold starts).
-  static Future<http.Response> _send(Future<http.Response> Function() call) async {
+  static Future<http.Response> _send(
+    Future<http.Response> Function() call,
+  ) async {
     try {
       return await call().timeout(_timeout);
     } on TimeoutException {
       throw ApiException('The server took too long to respond. Try again.');
     } on SocketException {
-      throw ApiException('No connection to the server. Check your network and try again.');
+      throw ApiException(
+        'No connection to the server. Check your network and try again.',
+      );
     } on http.ClientException catch (e) {
       throw ApiException('Network error: ${e.message}');
     }
@@ -75,7 +81,8 @@ abstract final class ApiService {
       _send(() => http.post(uri, headers: _headers, body: body));
   static Future<http.Response> _put(Uri uri, {String? body}) =>
       _send(() => http.put(uri, headers: _headers, body: body));
-  static Future<http.Response> _delete(Uri uri) => _send(() => http.delete(uri));
+  static Future<http.Response> _delete(Uri uri) =>
+      _send(() => http.delete(uri));
 
   // ---------- expenses -----------------------------------------------------
 
@@ -241,13 +248,20 @@ abstract final class ApiService {
   static Future<FriendBalances> getFriendBalances(String userId) async {
     final res = await _get(_uri('/balances/friends/$userId'));
     if (res.statusCode != 200) _throwFor(res);
-    return FriendBalances.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    return FriendBalances.fromJson(
+      jsonDecode(res.body) as Map<String, dynamic>,
+    );
   }
 
   // ---------- activity ---------------------------------------------------
 
-  static Future<List<ActivityItem>> getActivity(String userId, {int limit = 50}) async {
-    final res = await _get(_uri('/activity', {'user_id': userId, 'limit': '$limit'}));
+  static Future<List<ActivityItem>> getActivity(
+    String userId, {
+    int limit = 50,
+  }) async {
+    final res = await _get(
+      _uri('/activity', {'user_id': userId, 'limit': '$limit'}),
+    );
     if (res.statusCode != 200) _throwFor(res);
     return (jsonDecode(res.body) as List)
         .map((e) => ActivityItem.fromJson(e as Map<String, dynamic>))

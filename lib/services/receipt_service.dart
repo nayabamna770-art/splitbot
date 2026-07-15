@@ -18,7 +18,9 @@ abstract final class ReceiptService {
     required String extension,
   }) async {
     final path = '$groupId/${_uuid.v4()}.$extension';
-    await SupabaseService.client.storage.from('receipts').uploadBinary(path, bytes);
+    await SupabaseService.client.storage
+        .from('receipts')
+        .uploadBinary(path, bytes);
     return SupabaseService.client.storage
         .from('receipts')
         .createSignedUrl(path, 60 * 60 * 24 * 365);

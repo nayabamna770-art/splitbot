@@ -102,7 +102,9 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       navigationBar: const CupertinoNavigationBar(middle: Text('Comments')),
       child: SafeArea(
         child: Column(
@@ -115,13 +117,16 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
                     return const Center(child: CupertinoActivityIndicator());
                   }
                   if (snapshot.hasError) {
-                    return Center(child: Text('Couldn’t load comments: ${snapshot.error}'));
+                    return Center(
+                      child: Text('Couldn’t load comments: ${snapshot.error}'),
+                    );
                   }
                   final (comments, myId) = snapshot.data!;
                   if (comments.isEmpty) {
                     return EmptyState(
                       icon: CupertinoIcons.chat_bubble_2,
-                      message: 'No comments yet.\nBe the first to say something.',
+                      message:
+                          'No comments yet.\nBe the first to say something.',
                     );
                   }
                   return ListView(
@@ -141,7 +146,10 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -158,7 +166,10 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
                         : CupertinoButton(
                             padding: EdgeInsets.zero,
                             onPressed: _send,
-                            child: const Icon(CupertinoIcons.arrow_up_circle_fill, size: 30),
+                            child: const Icon(
+                              CupertinoIcons.arrow_up_circle_fill,
+                              size: 30,
+                            ),
                           ),
                   ],
                 ),
@@ -172,7 +183,11 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
 }
 
 class _CommentTile extends StatelessWidget {
-  const _CommentTile({required this.comment, required this.isMine, required this.onDelete});
+  const _CommentTile({
+    required this.comment,
+    required this.isMine,
+    required this.onDelete,
+  });
 
   final ExpenseComment comment;
   final bool isMine;
@@ -195,14 +210,21 @@ class _CommentTile extends StatelessWidget {
                     children: [
                       Text(
                         comment.author.displayName,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        DateFormat.MMMd().add_jm().format(comment.createdAt.toLocal()),
+                        DateFormat.MMMd().add_jm().format(
+                          comment.createdAt.toLocal(),
+                        ),
                         style: TextStyle(
                           fontSize: 11,
-                          color: CupertinoColors.tertiaryLabel.resolveFrom(context),
+                          color: CupertinoColors.tertiaryLabel.resolveFrom(
+                            context,
+                          ),
                         ),
                       ),
                     ],

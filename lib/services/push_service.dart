@@ -55,8 +55,10 @@ abstract final class PushService {
   /// Emits a notification's `data` payload whenever the user taps it while
   /// the app is backgrounded (not terminated — see [initialNotificationData]
   /// for the cold-start case). main.dart listens to drive deep-linking.
-  static final _tapController = StreamController<Map<String, String>>.broadcast();
-  static Stream<Map<String, String>> get onNotificationTap => _tapController.stream;
+  static final _tapController =
+      StreamController<Map<String, String>>.broadcast();
+  static Stream<Map<String, String>> get onNotificationTap =>
+      _tapController.stream;
 
   /// The data payload of the notification that launched the app from
   /// terminated, if any — read once by main.dart after the first frame.
@@ -157,8 +159,9 @@ abstract final class PushService {
       await SupabaseService.client.from('device_tokens').upsert({
         'user_id': userId,
         'fcm_token': token,
-        'platform':
-            defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+        'platform': defaultTargetPlatform == TargetPlatform.iOS
+            ? 'ios'
+            : 'android',
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, onConflict: 'user_id,fcm_token');
       debugPrint('PushService: token registered for $userId');

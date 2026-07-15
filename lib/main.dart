@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthState, Session;
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthState, Session;
 
 import 'core/deep_link_handler.dart';
 import 'core/env.dart';
@@ -74,10 +73,8 @@ class SplitBotApp extends StatelessWidget {
       navigatorKey: rootNavigatorKey,
       // No fixed brightness: follows the system light/dark setting.
       theme: AppTheme.adaptive,
-      builder: (context, child) => ScrollConfiguration(
-        behavior: _AppScrollBehavior(),
-        child: child!,
-      ),
+      builder: (context, child) =>
+          ScrollConfiguration(behavior: _AppScrollBehavior(), child: child!),
       home: Env.isConfigured ? const AuthGate() : const NotConfiguredScreen(),
     );
   }

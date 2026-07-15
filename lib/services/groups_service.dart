@@ -19,7 +19,11 @@ abstract final class GroupsService {
         .select('groups(*)')
         .eq('user_id', userId);
     return (rows as List)
-        .map((r) => Group.fromJson((r as Map<String, dynamic>)['groups'] as Map<String, dynamic>))
+        .map(
+          (r) => Group.fromJson(
+            (r as Map<String, dynamic>)['groups'] as Map<String, dynamic>,
+          ),
+        )
         .toList();
   }
 
@@ -38,7 +42,10 @@ abstract final class GroupsService {
   /// "new row violates row-level security policy" even though the INSERT
   /// itself is allowed. Knowing the id upfront sidesteps the ordering
   /// problem entirely — confirmed via a live RLS repro against the project.
-  static Future<Group> createGroup(String name, {List<String> friendUserIds = const []}) async {
+  static Future<Group> createGroup(
+    String name, {
+    List<String> friendUserIds = const [],
+  }) async {
     final userId = await UserService.currentPublicUserId();
     if (userId == null) {
       throw StateError('Not signed in.');
@@ -49,23 +56,87 @@ abstract final class GroupsService {
       'group_name': name,
       'created_by': userId,
     });
-    await SupabaseService.client
-        .from('group_memberships')
-        .insert({'group_id': id, 'user_id': userId});
+    await SupabaseService.client.from('group_memberships').insert({
+      'group_id': id,
+      'user_id': userId,
+    });
     for (final friendId in friendUserIds) {
-      await SupabaseService.client
-          .from('group_memberships')
-          .insert({'group_id': id, 'user_id': friendId});
+      await SupabaseService.client.from('group_memberships').insert({
+        'group_id': id,
+        'user_id': friendId,
+      });
     }
     return Group(id: id, groupName: name, currency: 'PKR', createdBy: userId);
+  }
+
+  /// Finds (or creates) the hidden 1:1 "direct" group shared with
+  /// [friendUserId] — Splitwise's non-group friend-to-friend expenses (see
+  /// backend/migrations/009_direct_groups.sql). Reused on every subsequent
+  /// call for the same pair, so all direct expenses between two friends
+  /// land in the same place.
+  static Future<Group> getOrCreateDirectGroup(String friendUserId) async {
+    final userId = await UserService.currentPublicUserId();
+    if (userId == null) throw StateError('Not signed in.');
+
+    final myDirectRows =
+        (await SupabaseService.client
+                .from('group_memberships')
+                .select('group_id, groups!inner(*)')
+                .eq('user_id', userId)
+                .eq('groups.is_direct', true))
+            .cast<Map<String, dynamic>>();
+    final myDirectGroupIds = myDirectRows
+        .map((r) => r['group_id'] as String)
+        .toList();
+
+    if (myDirectGroupIds.isNotEmpty) {
+      final sharedRows =
+          (await SupabaseService.client
+                  .from('group_memberships')
+                  .select('group_id')
+                  .eq('user_id', friendUserId)
+                  .inFilter('group_id', myDirectGroupIds))
+              .cast<Map<String, dynamic>>();
+      final sharedIds = sharedRows.map((r) => r['group_id'] as String).toSet();
+      if (sharedIds.isNotEmpty) {
+        final match = myDirectRows.firstWhere(
+          (r) => sharedIds.contains(r['group_id']),
+        );
+        return Group.fromJson(match['groups'] as Map<String, dynamic>);
+      }
+    }
+
+    final id = _uuid.v4();
+    await SupabaseService.client.from('groups').insert({
+      'id': id,
+      'group_name': 'Direct',
+      'created_by': userId,
+      'is_direct': true,
+    });
+    await SupabaseService.client.from('group_memberships').insert({
+      'group_id': id,
+      'user_id': userId,
+    });
+    await SupabaseService.client.from('group_memberships').insert({
+      'group_id': id,
+      'user_id': friendUserId,
+    });
+    return Group(
+      id: id,
+      groupName: 'Direct',
+      currency: 'PKR',
+      createdBy: userId,
+      isDirect: true,
+    );
   }
 
   /// Adds a friend to an existing group (RLS requires an accepted
   /// friendship — see 004_friends.sql).
   static Future<void> addMember(String groupId, String friendUserId) =>
-      SupabaseService.client
-          .from('group_memberships')
-          .insert({'group_id': groupId, 'user_id': friendUserId});
+      SupabaseService.client.from('group_memberships').insert({
+        'group_id': groupId,
+        'user_id': friendUserId,
+      });
 
   /// Members of a group, for display names + the add-expense participant
   /// picker.
@@ -75,7 +146,11 @@ abstract final class GroupsService {
         .select('users(*)')
         .eq('group_id', groupId);
     return (rows as List)
-        .map((r) => AppUser.fromJson((r as Map<String, dynamic>)['users'] as Map<String, dynamic>))
+        .map(
+          (r) => AppUser.fromJson(
+            (r as Map<String, dynamic>)['users'] as Map<String, dynamic>,
+          ),
+        )
         .toList();
   }
 

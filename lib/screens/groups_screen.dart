@@ -19,7 +19,9 @@ class GroupsScreen extends StatefulWidget {
 }
 
 class _GroupsScreenState extends State<GroupsScreen> {
-  Future<List<Group>>? _groups;
+  List<Group>? _groups;
+  bool _loading = true;
+  Object? _error;
 
   @override
   void initState() {
@@ -27,10 +29,30 @@ class _GroupsScreenState extends State<GroupsScreen> {
     _load();
   }
 
-  void _load() {
-    setState(() {
-      _groups = GroupsService.myGroups();
-    });
+  // Keeps the last-loaded list visible while a refresh is in flight —
+  // reassigning a fresh Future to a FutureBuilder resets its snapshot to
+  // "waiting" with no data, so pull-to-refresh used to blank the whole
+  // list behind a second spinner stacked under CupertinoSliverRefreshControl's
+  // own one. Only the true first load shows the full-screen spinner now.
+  Future<void> _load() async {
+    if (_groups == null && mounted) setState(() => _loading = true);
+    try {
+      final groups = await GroupsService.myGroups();
+      if (!mounted) return;
+      setState(() {
+        // Direct (friend-to-friend) groups are hidden here — reached from
+        // the Friends tab instead, see backend/migrations/009_direct_groups.sql.
+        _groups = groups.where((g) => !g.isDirect).toList();
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _createGroup() async {
@@ -60,7 +82,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       child: CustomScrollView(
         slivers: [
           CupertinoSliverNavigationBar(
@@ -74,31 +98,30 @@ class _GroupsScreenState extends State<GroupsScreen> {
           CupertinoSliverRefreshControl(
             onRefresh: () async {
               AppHaptics.medium();
-              _load();
-              await _groups;
+              await _load();
             },
           ),
           SliverToBoxAdapter(
-            child: FutureBuilder<List<Group>>(
-              future: _groups,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
+            child: Builder(
+              builder: (context) {
+                if (_loading && _groups == null) {
                   return const Padding(
                     padding: EdgeInsets.only(top: 60),
                     child: Center(child: CupertinoActivityIndicator()),
                   );
                 }
-                if (snapshot.hasError) {
+                if (_error != null && _groups == null) {
                   return Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Center(child: Text('Couldn’t load groups: ${snapshot.error}')),
+                    child: Center(child: Text('Couldn’t load groups: $_error')),
                   );
                 }
-                final groups = snapshot.data ?? [];
+                final groups = _groups ?? [];
                 if (groups.isEmpty) {
                   return EmptyState(
                     icon: CupertinoIcons.person_3,
-                    message: 'No groups yet.\nTap + to create one with your friends.',
+                    message:
+                        'No groups yet.\nTap + to create one with your friends.',
                     actionLabel: 'New Group',
                     onAction: _createGroup,
                   );

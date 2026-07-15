@@ -27,6 +27,8 @@ abstract final class CommentsService {
     });
   }
 
-  static Future<void> delete(String commentId) =>
-      SupabaseService.client.from('expense_comments').delete().eq('id', commentId);
+  static Future<void> delete(String commentId) => SupabaseService.client
+      .from('expense_comments')
+      .delete()
+      .eq('id', commentId);
 }

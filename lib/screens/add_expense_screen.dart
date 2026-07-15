@@ -110,12 +110,20 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         _loading = false;
       });
     } catch (e) {
-      if (mounted) setState(() { _error = '$e'; _loading = false; });
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _loading = false;
+        });
+      }
     }
   }
 
   TextEditingController _perPersonControllerFor(String userId) {
-    return _perPersonControllers.putIfAbsent(userId, () => TextEditingController());
+    return _perPersonControllers.putIfAbsent(
+      userId,
+      () => TextEditingController(),
+    );
   }
 
   Decimal? _decimalOrNull(String text) {
@@ -169,7 +177,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           amounts = values;
           final sum = values.values.fold(Decimal.zero, (a, b) => a + b);
           if (sum != total) {
-            setState(() => _error = 'Exact amounts sum to $sum, expected $total.');
+            setState(
+              () => _error = 'Exact amounts sum to $sum, expected $total.',
+            );
             return;
           }
         case SplitStrategy.percent:
@@ -198,7 +208,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           description: _descriptionController.text.trim(),
           totalAmount: total,
           strategy: _strategy,
-          participantIds: _strategy == SplitStrategy.equal || _strategy == SplitStrategy.adjustment
+          participantIds:
+              _strategy == SplitStrategy.equal ||
+                  _strategy == SplitStrategy.adjustment
               ? _participantIds.toList()
               : null,
           amounts: amounts,
@@ -215,7 +227,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           description: _descriptionController.text.trim(),
           totalAmount: total,
           strategy: _strategy,
-          participantIds: _strategy == SplitStrategy.equal || _strategy == SplitStrategy.adjustment
+          participantIds:
+              _strategy == SplitStrategy.equal ||
+                  _strategy == SplitStrategy.adjustment
               ? _participantIds.toList()
               : null,
           amounts: amounts,
@@ -237,7 +251,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(context),
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       navigationBar: CupertinoNavigationBar(
         middle: Text(widget.expenseId == null ? 'Add Expense' : 'Edit Expense'),
         leading: CupertinoButton(
@@ -270,7 +286,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         controller: _totalController,
                         prefix: Text(widget.currency),
                         placeholder: 'Total amount',
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                       ),
                     ],
                   ),
@@ -285,21 +303,27 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                       ),
                       CupertinoListTile.notched(
                         leading: const Icon(CupertinoIcons.camera),
-                        title: Text(_receiptUrl == null ? 'Add Receipt Photo' : 'Receipt Attached'),
+                        title: Text(
+                          _receiptUrl == null
+                              ? 'Add Receipt Photo'
+                              : 'Receipt Attached',
+                        ),
                         trailing: _uploadingReceipt
                             ? const CupertinoActivityIndicator()
                             : _receiptUrl != null
-                                ? CupertinoButton(
-                                    padding: EdgeInsets.zero,
-                                    onPressed: () => setState(() => _receiptUrl = null),
-                                    child: Text(
-                                      'Remove',
-                                      style: TextStyle(
-                                        color: CupertinoColors.systemRed.resolveFrom(context),
-                                      ),
-                                    ),
-                                  )
-                                : const CupertinoListTileChevron(),
+                            ? CupertinoButton(
+                                padding: EdgeInsets.zero,
+                                onPressed: () =>
+                                    setState(() => _receiptUrl = null),
+                                child: Text(
+                                  'Remove',
+                                  style: TextStyle(
+                                    color: CupertinoColors.systemRed
+                                        .resolveFrom(context),
+                                  ),
+                                ),
+                              )
+                            : const CupertinoListTileChevron(),
                         onTap: _uploadingReceipt ? null : _pickReceipt,
                       ),
                     ],
@@ -311,7 +335,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         CupertinoListTile.notched(
                           title: Text(m.displayName),
                           trailing: _payerId == m.id
-                              ? const Icon(CupertinoIcons.check_mark, color: CupertinoColors.activeBlue)
+                              ? const Icon(
+                                  CupertinoIcons.check_mark,
+                                  color: CupertinoColors.activeBlue,
+                                )
                               : null,
                           onTap: () => setState(() {
                             AppHaptics.selection();
@@ -324,14 +351,27 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     header: const Text('SPLIT STRATEGY'),
                     children: [
                       Padding(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
                         child: CupertinoSlidingSegmentedControl<SplitStrategy>(
                           groupValue: _strategy,
                           children: {
                             for (final s in SplitStrategy.values)
                               s: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 6),
-                                child: Text(s.label, style: const TextStyle(fontSize: 13)),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 6,
+                                ),
+                                child: Text(
+                                  s.shortLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  softWrap: false,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
                               ),
                           },
                           onValueChanged: (s) {
@@ -348,8 +388,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     header: const Text('PARTICIPANTS'),
                     footer: Text(_footerFor(_strategy)),
                     children: [
-                      for (final m in _members)
-                        _participantRow(context, m),
+                      for (final m in _members) _participantRow(context, m),
                     ],
                   ),
                 ],
@@ -409,13 +448,19 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       ),
     );
     if (source == null) return;
-    final picked = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 82);
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 1600,
+      imageQuality: 82,
+    );
     if (picked == null || !mounted) return;
 
     setState(() => _uploadingReceipt = true);
     try {
       final bytes = await picked.readAsBytes();
-      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+      final ext = picked.name.contains('.')
+          ? picked.name.split('.').last
+          : 'jpg';
       final url = await ReceiptService.upload(
         groupId: widget.groupId,
         bytes: Uint8List.fromList(bytes),
@@ -431,10 +476,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   String _footerFor(SplitStrategy s) => switch (s) {
     SplitStrategy.equal => 'Split evenly among the checked participants.',
-    SplitStrategy.exact => 'Enter each person’s exact amount — must sum to the total.',
-    SplitStrategy.percent => 'Enter each person’s percentage — must sum to 100.',
-    SplitStrategy.shares => 'Enter each person’s weighted share (e.g. 1, 1, 2).',
-    SplitStrategy.adjustment => 'Enter each person’s +/- adjustment from an equal split.',
+    SplitStrategy.exact =>
+      'Enter each person’s exact amount — must sum to the total.',
+    SplitStrategy.percent =>
+      'Enter each person’s percentage — must sum to 100.',
+    SplitStrategy.shares =>
+      'Enter each person’s weighted share (e.g. 1, 1, 2).',
+    SplitStrategy.adjustment =>
+      'Enter each person’s +/- adjustment from an equal split.',
   };
 
   Widget _participantRow(BuildContext context, AppUser m) {
@@ -443,7 +492,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       return CupertinoListTile.notched(
         title: Text(m.displayName),
         trailing: selected
-            ? const Icon(CupertinoIcons.check_mark_circled_solid, color: CupertinoColors.activeBlue)
+            ? const Icon(
+                CupertinoIcons.check_mark_circled_solid,
+                color: CupertinoColors.activeBlue,
+              )
             : const Icon(CupertinoIcons.circle),
         onTap: () => setState(() {
           AppHaptics.selection();
@@ -467,7 +519,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           controller: _perPersonControllerFor(m.id),
           placeholder: _strategy == SplitStrategy.percent ? '%' : '0.00',
           textAlign: TextAlign.right,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
         ),
       ),
     );
