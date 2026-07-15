@@ -29,13 +29,14 @@ class _GroupsScreenState extends State<GroupsScreen> {
     _load();
   }
 
-  // Keeps the last-loaded list visible while a refresh is in flight —
-  // reassigning a fresh Future to a FutureBuilder resets its snapshot to
-  // "waiting" with no data, so pull-to-refresh used to blank the whole
-  // list behind a second spinner stacked under CupertinoSliverRefreshControl's
-  // own one. Only the true first load shows the full-screen spinner now.
+  /// Load groups. Shows full-screen spinner only on first load (when _groups is null).
+  /// On refresh, the CupertinoSliverRefreshControl handles the spinner UI.
   Future<void> _load() async {
+    // Only show full-screen spinner on the very first load (when _groups is null).
+    // On refresh (when _groups already has data), the CupertinoSliverRefreshControl
+    // shows its own spinner, so we don't touch _loading.
     if (_groups == null && mounted) setState(() => _loading = true);
+
     try {
       final groups = await GroupsService.myGroups();
       if (!mounted) return;

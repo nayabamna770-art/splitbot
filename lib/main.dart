@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthState, Session;
 
 import 'core/deep_link_handler.dart';
@@ -28,6 +29,26 @@ final homeTabController = CupertinoTabController();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Enable max refresh rate (90Hz, 120Hz, 144Hz, etc on modern phones).
+  // By default, Flutter caps at 60fps for battery/heat concerns, but modern
+  // phones support higher rates. This makes animations and scrolling buttery smooth.
+  // Safely ignored on older devices that don't support high refresh rates.
+  unawaited(
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]),
+  );
+  try {
+    // This requests the highest available refresh rate (90Hz, 120Hz, etc).
+    // The native layer handles this via DisplayManager on Android 10+.
+    const platform = MethodChannel('com.splitbot.splitbot/display');
+    await platform.invokeMethod('setMaxRefreshRate');
+  } catch (e) {
+    // Silently ignore if the channel isn't available (older devices, dev builds)
+    debugPrint('High refresh rate not available: $e');
+  }
 
   // Supabase bootstrap. No-op until credentials are set via --dart-define
   // (see lib/core/env.dart). Anon/publishable key ONLY — never service-role.
