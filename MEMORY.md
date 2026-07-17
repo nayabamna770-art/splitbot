@@ -4,6 +4,17 @@
 
 ---
 
+## Current State (updated 2026-07-16, UI & Performance optimization session)
+
+- **UI & Performance optimizations (2026-07-16):**
+  1. **Actual App Launcher Icon**: Generated native launcher icons for both Android and iOS using the `flutter_launcher_icons` tool and `assets/icon/app_icon.png`. Registered the png asset in `pubspec.yaml`.
+  2. **Welcome Screen App Icon**: Replaced the dummy Cupertino dollar icon with a beautifully clipped asset image of the actual `app_icon.png` (using rounded corners and drop shadow for a premium iOS feel).
+  3. **Transition Animation Smoothing**: Created `RouteTransitionMixin` to defer heavy list/state updates until page slide transitions (entrance animations) finish. Applied to `GroupDashboardScreen` and `ExpensesScreen`. When the network response returns during the 300ms transition, the app waits to set state until the slide animation is completed, guaranteeing buttery smooth 120Hz/144Hz transitions.
+  4. **Layout Overflow Prevention**: Wrapped `_ExpenseDetailScreen` body in a `SingleChildScrollView` to prevent layout overflow errors and ensure scrollability on small screen devices.
+  5. **Notched Dividers Bug Fix**: Fixed a bug on `CreateGroupScreen` where the `FutureBuilder` returned a `Column` inside `CupertinoListSection`, which prevented the notched dividers from rendering. Pulled `FutureBuilder` outside the `CupertinoListSection` so that friend tiles are direct children of the list section, rendering separators correctly.
+  6. **Code Cleanup**: Refactored `AccountScreen` avatar to reuse the shared `UserAvatar` widget instead of duplicated layout code.
+  - `flutter analyze`: clean | `flutter test`: 4/4 passing.
+
 ## Current State (updated 2026-07-15, performance optimization session)
 
 - **Performance optimizations (2026-07-15):** app now runs **butter smooth** with max refresh rate on modern phones (90Hz+, 120Hz+, 144Hz+). Three changes:

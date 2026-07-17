@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import '../main.dart' show homeTabController;
 import '../screens/group_dashboard_screen.dart';
 import '../services/auth_service.dart';
+import '../services/friends_service.dart';
 import '../services/supabase_service.dart';
 
 const _groupsTabIndex = 0;
@@ -52,5 +53,47 @@ Future<void> handleNotificationTap(
 
   if (data['type'] == 'friend_request') {
     homeTabController.index = _friendsTabIndex;
+    
+    final isSentEvent = data['event'] == 'sent';
+    final requestId = data['request_id'];
+    final context = navigatorKey.currentContext;
+    if (isSentEvent && requestId != null && context != null) {
+      showCupertinoDialog(
+        context: context,
+        builder: (context) => CupertinoAlertDialog(
+          title: const Text('Friend Request'),
+          content: const Text('Would you like to accept or decline this friend request?'),
+          actions: [
+            CupertinoDialogAction(
+              child: const Text('Decline'),
+              onPressed: () async {
+                Navigator.of(context).pop();
+                try {
+                  await FriendsService.declineRequest(requestId);
+                } catch (e) {
+                  debugPrint('Decline request failed: $e');
+                }
+              },
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              child: const Text('Accept'),
+              onPressed: () async {
+                Navigator.of(context).pop();
+                try {
+                  await FriendsService.acceptRequest(requestId);
+                } catch (e) {
+                  debugPrint('Accept request failed: $e');
+                }
+              },
+            ),
+            CupertinoDialogAction(
+              child: const Text('Cancel'),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      );
+    }
   }
 }

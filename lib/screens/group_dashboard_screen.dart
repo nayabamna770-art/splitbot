@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../services/balances_service.dart';
 import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
+import '../core/route_transition_mixin.dart';
 import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 import 'expenses_screen.dart';
@@ -41,8 +42,11 @@ class GroupDashboardScreen extends StatefulWidget {
   State<GroupDashboardScreen> createState() => _GroupDashboardScreenState();
 }
 
-class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
+class _GroupDashboardScreenState extends State<GroupDashboardScreen>
+    with RouteTransitionMixin<GroupDashboardScreen> {
   (GroupBalances, List<AppUser>)? _data;
+  (GroupBalances, List<AppUser>)? _pendingData;
+  Object? _pendingError;
   bool _loading = true;
   Object? _error;
   GroupRealtimeSubscription? _sub;
@@ -52,6 +56,23 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     super.initState();
     _load();
     _sub = GroupRealtimeSubscription(widget.groupId, _load);
+  }
+
+  @override
+  void onTransitionComplete() {
+    if (mounted && (_pendingData != null || _pendingError != null)) {
+      setState(() {
+        if (_pendingData != null) {
+          _data = _pendingData;
+          _error = null;
+        } else {
+          _error = _pendingError;
+        }
+        _loading = false;
+      });
+      _pendingData = null;
+      _pendingError = null;
+    }
   }
 
   @override
@@ -75,6 +96,13 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
         ).wait,
       );
       if (!mounted) return;
+
+      if (!transitionCompleted) {
+        _pendingData = data;
+        _pendingError = null;
+        return;
+      }
+
       setState(() {
         _data = data;
         _error = null;
@@ -82,6 +110,13 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+
+      if (!transitionCompleted) {
+        _pendingError = e;
+        _pendingData = null;
+        return;
+      }
+
       setState(() {
         _error = e;
         _loading = false;

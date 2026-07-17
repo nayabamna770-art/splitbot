@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:decimal/decimal.dart';
 
 import '../core/api_logger.dart';
@@ -53,6 +55,46 @@ abstract final class ActivityService {
 
         final expenses = await expensesFuture;
         final settlements = await settlementsFuture;
+
+        if (expenses.length + settlements.length > 100) {
+          return await Isolate.run(() {
+            final items = <ActivityItem>[];
+            for (final e in expenses) {
+              final group = e['groups'] as Map<String, dynamic>?;
+              items.add(
+                ActivityItem(
+                  type: 'expense',
+                  id: e['id'] as String,
+                  groupId: e['group_id'] as String,
+                  groupName: (group?['group_name'] as String?) ?? 'Unknown Group',
+                  currency: (group?['currency'] as String?) ?? 'PKR',
+                  createdAt: DateTime.parse(e['created_at'] as String),
+                  amount: Decimal.parse(e['total_amount'].toString()),
+                  description: e['description'] as String?,
+                  category: e['category'] as String?,
+                ),
+              );
+            }
+            for (final s in settlements) {
+              final group = s['groups'] as Map<String, dynamic>?;
+              items.add(
+                ActivityItem(
+                  type: 'settlement',
+                  id: s['id'] as String,
+                  groupId: s['group_id'] as String,
+                  groupName: (group?['group_name'] as String?) ?? 'Unknown Group',
+                  currency: (group?['currency'] as String?) ?? 'PKR',
+                  createdAt: DateTime.parse(s['created_at'] as String),
+                  amount: Decimal.parse(s['amount'].toString()),
+                  debtorId: s['debtor_id'] as String?,
+                  creditorId: s['creditor_id'] as String?,
+                ),
+              );
+            }
+            items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+            return items.take(limit).toList();
+          });
+        }
 
         // Convert to ActivityItems
         final items = <ActivityItem>[];

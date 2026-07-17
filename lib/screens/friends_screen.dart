@@ -106,6 +106,24 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
   }
 
+  final Set<String> _pendingDeletions = {};
+
+  Future<void> _removeOrCancelOptimistically(FriendRequest request) async {
+    setState(() {
+      _pendingDeletions.add(request.id);
+    });
+    try {
+      await FriendsService.removeOrCancel(request.id);
+      AppHaptics.medium();
+    } catch (e) {
+      AppHaptics.error();
+      setState(() {
+        _pendingDeletions.remove(request.id);
+      });
+      if (mounted) _showError(context, e);
+    }
+  }
+
   Future<void> _removeOrCancel(FriendRequest request) async {
     try {
       await FriendsService.removeOrCancel(request.id);
@@ -171,7 +189,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     ),
                   );
                 }
-                final (friends, incoming, outgoing, balances) = _data!;
+                final (allFriends, allIncoming, allOutgoing, balances) = _data!;
+                final friends = allFriends.where((r) => !_pendingDeletions.contains(r.id)).toList();
+                final incoming = allIncoming.where((r) => !_pendingDeletions.contains(r.id)).toList();
+                final outgoing = allOutgoing.where((r) => !_pendingDeletions.contains(r.id)).toList();
 
                 if (friends.isEmpty && incoming.isEmpty && outgoing.isEmpty) {
                   return EmptyState(
@@ -244,18 +265,36 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         header: const Text('FRIENDS'),
                         children: [
                           for (final r in friends)
-                            GestureDetector(
-                              onLongPress: () => _confirmRemove(r),
-                              child: CupertinoListTile.notched(
-                                leading: UserAvatar(url: r.otherUser.avatarUrl),
-                                title: Text(r.otherUser.displayName),
-                                subtitle: Text(r.otherUser.email ?? ''),
-                                additionalInfo: _balanceLabel(
-                                  context,
-                                  balances[r.otherUser.id],
+                            Dismissible(
+                              key: Key(r.id),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(right: 20),
+                                color: CupertinoColors.destructiveRed,
+                                child: const Icon(
+                                  CupertinoIcons.delete,
+                                  color: CupertinoColors.white,
                                 ),
-                                trailing: const CupertinoListTileChevron(),
-                                onTap: () => _openFriend(r.otherUser),
+                              ),
+                              confirmDismiss: (_) async {
+                                AppHaptics.light();
+                                await _removeOrCancelOptimistically(r);
+                                return true;
+                              },
+                              child: GestureDetector(
+                                onLongPress: () => _confirmRemove(r),
+                                child: CupertinoListTile.notched(
+                                  leading: UserAvatar(url: r.otherUser.avatarUrl),
+                                  title: Text(r.otherUser.displayName),
+                                  subtitle: Text(r.otherUser.email ?? ''),
+                                  additionalInfo: _balanceLabel(
+                                    context,
+                                    balances[r.otherUser.id],
+                                  ),
+                                  trailing: const CupertinoListTileChevron(),
+                                  onTap: () => _openFriend(r.otherUser),
+                                ),
                               ),
                             ),
                         ],
@@ -357,7 +396,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
     if (confirmed == true) {
       AppHaptics.medium();
-      _removeOrCancel(r);
+      _removeOrCancelOptimistically(r);
     }
   }
 }

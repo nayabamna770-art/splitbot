@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/env.dart';
+import '../core/haptics.dart';
+import 'friends_service.dart';
 import 'supabase_service.dart';
 import 'user_service.dart';
 
@@ -14,19 +18,66 @@ import 'user_service.dart';
 /// docs — it runs in its own isolate.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Runs in a separate isolate: Firebase must be (re)initialized here before
-  // using any other Firebase service. Data-only work goes here; do NOT touch
-  // UI or expect app state.
   try {
     await Firebase.initializeApp();
   } catch (_) {
-    // Firebase not configured on this build — nothing to do.
     return;
   }
   debugPrint(
     'PushService(bg): message ${message.messageId} data=${message.data}',
   );
-  // TODO(Phase 4): handle data payloads (e.g. pre-fetch updated balances).
+  
+  if (message.data['type'] == 'friend_request') {
+    final title = message.data['title'] ?? 'New friend request';
+    final body = message.data['body'] ?? '';
+    final requestId = message.data['request_id'];
+
+    final localNotifications = FlutterLocalNotificationsPlugin();
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const iosSettings = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    await localNotifications.initialize(
+      settings: const InitializationSettings(android: androidSettings, iOS: iosSettings),
+    );
+
+    final androidDetails = AndroidNotificationDetails(
+      'high_importance_channel',
+      'High Importance Notifications',
+      channelDescription: 'This channel is used for important notification alerts.',
+      importance: Importance.max,
+      priority: Priority.high,
+      ticker: 'ticker',
+      actions: message.data['event'] == 'sent' && requestId != null
+          ? <AndroidNotificationAction>[
+              const AndroidNotificationAction(
+                'accept_action',
+                'Accept',
+                showsUserInterface: true,
+                cancelNotification: true,
+              ),
+              const AndroidNotificationAction(
+                'decline_action',
+                'Decline',
+                showsUserInterface: true,
+                cancelNotification: true,
+              ),
+            ]
+          : null,
+    );
+
+    const iosDetails = DarwinNotificationDetails();
+
+    await localNotifications.show(
+      id: message.hashCode,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(android: androidDetails, iOS: iosDetails),
+      payload: jsonEncode(message.data),
+    );
+  }
 }
 
 /// Firebase Cloud Messaging scaffolding.
@@ -46,6 +97,50 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 abstract final class PushService {
   static bool _firebaseReady = false;
   static bool get isAvailable => _firebaseReady;
+
+  static final _localNotifications = FlutterLocalNotificationsPlugin();
+
+  static Future<void> _initLocalNotifications() async {
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const iosSettings = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    
+    await _localNotifications.initialize(
+      settings: const InitializationSettings(android: androidSettings, iOS: iosSettings),
+      onDidReceiveNotificationResponse: _onLocalNotificationTap,
+    );
+  }
+
+  static void _onLocalNotificationTap(NotificationResponse response) async {
+    final payloadString = response.payload;
+    if (payloadString == null) return;
+    
+    try {
+      final payload = Map<String, String>.from(
+        (jsonDecode(payloadString) as Map).cast<String, dynamic>(),
+      );
+
+      final actionId = response.actionId;
+      final requestId = payload['request_id'];
+
+      if (requestId != null) {
+        if (actionId == 'accept_action') {
+          await FriendsService.acceptRequest(requestId);
+        } else if (actionId == 'decline_action') {
+          await FriendsService.declineRequest(requestId);
+        } else {
+          _tapController.add(payload);
+        }
+      } else {
+        _tapController.add(payload);
+      }
+    } catch (e) {
+      debugPrint('Error handling local notification tap: $e');
+    }
+  }
 
   static StreamSubscription<String>? _tokenRefreshSub;
   static StreamSubscription<RemoteMessage>? _foregroundSub;
@@ -82,6 +177,7 @@ abstract final class PushService {
       //   );
       await Firebase.initializeApp();
       _firebaseReady = true;
+      await _initLocalNotifications();
     } catch (e) {
       debugPrint(
         'PushService: Firebase not configured yet — push disabled. '
@@ -121,13 +217,59 @@ abstract final class PushService {
     }
   }
 
-  /// Foreground message handler stub.
-  static void _onForegroundMessage(RemoteMessage message) {
+  /// Foreground message handler. Shows a native system tray notification even when the app is open.
+  static void _onForegroundMessage(RemoteMessage message) async {
     debugPrint(
       'PushService(fg): message ${message.messageId} '
       'title=${message.notification?.title} data=${message.data}',
     );
-    // TODO(Phase 4): show an in-app Cupertino banner / refresh balances.
+
+    final title = message.notification?.title ?? message.data['title'] ?? 'SplitBot';
+    final body = message.notification?.body ?? message.data['body'] ?? '';
+
+    final isFriendRequest = message.data['type'] == 'friend_request';
+    final requestId = message.data['request_id'];
+
+    final androidDetails = AndroidNotificationDetails(
+      'high_importance_channel',
+      'High Importance Notifications',
+      channelDescription: 'This channel is used for important notification alerts.',
+      importance: Importance.max,
+      priority: Priority.high,
+      ticker: 'ticker',
+      actions: isFriendRequest && message.data['event'] == 'sent' && requestId != null
+          ? <AndroidNotificationAction>[
+              const AndroidNotificationAction(
+                'accept_action',
+                'Accept',
+                showsUserInterface: true,
+                cancelNotification: true,
+              ),
+              const AndroidNotificationAction(
+                'decline_action',
+                'Decline',
+                showsUserInterface: true,
+                cancelNotification: true,
+              ),
+            ]
+          : null,
+    );
+
+    const iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+
+    AppHaptics.medium();
+
+    await _localNotifications.show(
+      id: message.hashCode,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(android: androidDetails, iOS: iosDetails),
+      payload: jsonEncode(message.data),
+    );
   }
 
   /// Requests notification permission (iOS + Android 13+) and upserts the

@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 
 /// Small circular profile photo, falling back to a generic person glyph
@@ -26,10 +27,11 @@ class UserAvatar extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: Image.network(
-          url!,
+        child: CachedNetworkImage(
+          imageUrl: url!,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stack) => placeholder,
+          placeholder: (context, url) => placeholder,
+          errorWidget: (context, url, error) => placeholder,
         ),
       ),
     );

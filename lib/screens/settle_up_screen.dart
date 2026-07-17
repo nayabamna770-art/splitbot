@@ -106,10 +106,10 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
       await SupabaseService.client.functions.invoke(
         'create-settlement',
         body: {
-          'group_id': widget.groupId,
-          'debtor_id': _debtorId!,
-          'creditor_id': _creditorId!,
-          'amount': amount.toString(),
+          'groupId': widget.groupId,
+          'debtorId': _debtorId!,
+          'creditorId': _creditorId!,
+          'amount': amount.toDouble(),
         },
       );
       if (mounted) Navigator.of(context).pop();

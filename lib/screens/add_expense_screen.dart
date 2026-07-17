@@ -369,23 +369,37 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         ? Text(_paidByFooter())
                         : null,
                     children: [
-                      if (_multiplePayers)
-                        for (final m in _members) _paymentRow(m)
-                      else
-                        for (final m in _members)
-                          CupertinoListTile.notched(
-                            title: Text(m.displayName),
-                            trailing: _payerId == m.id
-                                ? const Icon(
-                                    CupertinoIcons.check_mark,
-                                    color: CupertinoColors.activeBlue,
-                                  )
-                                : null,
-                            onTap: () => setState(() {
-                              AppHaptics.selection();
-                              _payerId = m.id;
-                            }),
-                          ),
+                      SpringDisclosurePanel(
+                        isExpanded: _multiplePayers,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final m in _members) _paymentRow(m),
+                          ],
+                        ),
+                      ),
+                      SpringDisclosurePanel(
+                        isExpanded: !_multiplePayers,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final m in _members)
+                              CupertinoListTile.notched(
+                                title: Text(m.displayName),
+                                trailing: _payerId == m.id
+                                    ? const Icon(
+                                        CupertinoIcons.check_mark,
+                                        color: CupertinoColors.activeBlue,
+                                      )
+                                    : null,
+                                onTap: () => setState(() {
+                                  AppHaptics.selection();
+                                  _payerId = m.id;
+                                }),
+                              ),
+                          ],
+                        ),
+                      ),
                       CupertinoListTile.notched(
                         title: Text(
                           _multiplePayers
@@ -452,28 +466,19 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Future<void> _pickCategory() async {
     AppHaptics.light();
-    final choice = await showCupertinoModalPopup<ExpenseCategory>(
-      context: context,
-      builder: (context) => CupertinoActionSheet(
-        title: const Text('Category'),
-        actions: [
+    final choice = await CupertinoSpringBottomSheet.show<ExpenseCategory>(
+      context,
+      title: 'Category',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           for (final c in ExpenseCategory.values)
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.of(context).pop(c),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(iconForCategory(c.wireValue), size: 18),
-                  const SizedBox(width: 8),
-                  Text(c.label),
-                ],
-              ),
+            CupertinoListTile.notched(
+              leading: Icon(iconForCategory(c.wireValue), size: 18),
+              title: Text(c.label),
+              onTap: () => Navigator.of(context).pop(c),
             ),
         ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
       ),
     );
     if (choice != null) setState(() => _category = choice);
@@ -481,23 +486,23 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Future<void> _pickReceipt() async {
     AppHaptics.light();
-    final source = await showCupertinoModalPopup<ImageSource>(
-      context: context,
-      builder: (context) => CupertinoActionSheet(
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(context).pop(ImageSource.camera),
-            child: const Text('Take Photo'),
+    final source = await CupertinoSpringBottomSheet.show<ImageSource>(
+      context,
+      title: 'Receipt Source',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CupertinoListTile.notched(
+            leading: const Icon(CupertinoIcons.camera),
+            title: const Text('Take Photo'),
+            onTap: () => Navigator.of(context).pop(ImageSource.camera),
           ),
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(context).pop(ImageSource.gallery),
-            child: const Text('Choose from Library'),
+          CupertinoListTile.notched(
+            leading: const Icon(CupertinoIcons.photo),
+            title: const Text('Choose from Library'),
+            onTap: () => Navigator.of(context).pop(ImageSource.gallery),
           ),
         ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
       ),
     );
     if (source == null) return;

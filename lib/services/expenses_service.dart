@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:decimal/decimal.dart';
 
 import '../core/api_logger.dart';
@@ -53,8 +55,22 @@ abstract final class ExpensesService {
         }
 
         // Build Expense objects with their splits and payments
+        final expensesList = expensesData as List;
+        if (expensesList.length > 100) {
+          return await Isolate.run(() {
+            return [
+              for (final expenseData in expensesList)
+                Expense.fromJson({
+                  ...expenseData,
+                  'splits': splitsByExpense[expenseData['id']] ?? [],
+                  'payments': paymentsByExpense[expenseData['id']] ?? [],
+                })
+            ];
+          });
+        }
+
         return [
-          for (final expenseData in expensesData)
+          for (final expenseData in expensesList)
             Expense.fromJson({
               ...expenseData,
               'splits': splitsByExpense[expenseData['id']] ?? [],
@@ -120,24 +136,26 @@ abstract final class ExpensesService {
   }) async {
     final body = {
       'group_id': groupId,
-      'payments': payments.map((k, v) => MapEntry(k, v.toString())),
+      'payments': payments.map((k, v) => MapEntry(k, v.toDouble())),
       'description': description,
-      'total_amount': totalAmount.toString(),
+      'total_amount': totalAmount.toDouble(),
       'split_strategy': strategy.wireValue,
       'category': category,
       'receipt_url': receiptUrl,
       'participant_ids': participantIds,
-      'amounts': amounts?.map((k, v) => MapEntry(k, v.toString())),
-      'percentages': percentages?.map((k, v) => MapEntry(k, v.toString())),
-      'shares': shares?.map((k, v) => MapEntry(k, v.toString())),
-      'adjustments': adjustments?.map((k, v) => MapEntry(k, v.toString())),
+      'amounts': amounts?.map((k, v) => MapEntry(k, v.toDouble())),
+      'percentages': percentages?.map((k, v) => MapEntry(k, v.toDouble())),
+      'shares': shares?.map((k, v) => MapEntry(k, v.toDouble())),
+      'adjustments': adjustments?.map((k, v) => MapEntry(k, v.toDouble())),
     };
 
     final response = await SupabaseService.client.functions.invoke(
       'create-expense',
       body: body,
     );
-    return Expense.fromJson(response as Map<String, dynamic>);
+    // Handle both direct Map response and wrapped responses
+    final data = response is Map ? response : (response as dynamic)?.data ?? response;
+    return Expense.fromJson(data as Map<String, dynamic>);
   }
 
   /// Update an existing expense via Edge Function.
@@ -159,24 +177,26 @@ abstract final class ExpensesService {
     final body = {
       'expense_id': expenseId,
       'group_id': groupId,
-      'payments': payments.map((k, v) => MapEntry(k, v.toString())),
+      'payments': payments.map((k, v) => MapEntry(k, v.toDouble())),
       'description': description,
-      'total_amount': totalAmount.toString(),
+      'total_amount': totalAmount.toDouble(),
       'split_strategy': strategy.wireValue,
       'category': category,
       'receipt_url': receiptUrl,
       'participant_ids': participantIds,
-      'amounts': amounts?.map((k, v) => MapEntry(k, v.toString())),
-      'percentages': percentages?.map((k, v) => MapEntry(k, v.toString())),
-      'shares': shares?.map((k, v) => MapEntry(k, v.toString())),
-      'adjustments': adjustments?.map((k, v) => MapEntry(k, v.toString())),
+      'amounts': amounts?.map((k, v) => MapEntry(k, v.toDouble())),
+      'percentages': percentages?.map((k, v) => MapEntry(k, v.toDouble())),
+      'shares': shares?.map((k, v) => MapEntry(k, v.toDouble())),
+      'adjustments': adjustments?.map((k, v) => MapEntry(k, v.toDouble())),
     };
 
     final response = await SupabaseService.client.functions.invoke(
       'update-expense',
       body: body,
     );
-    return Expense.fromJson(response as Map<String, dynamic>);
+    // Handle both direct Map response and wrapped responses
+    final data = response is Map ? response : (response as dynamic)?.data ?? response;
+    return Expense.fromJson(data as Map<String, dynamic>);
   }
 
   /// Delete an expense by ID.

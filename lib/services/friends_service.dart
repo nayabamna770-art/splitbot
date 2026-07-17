@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import '../models/models.dart';
 import 'api_service.dart';
@@ -32,6 +33,14 @@ abstract final class FriendsService {
     final myId = await UserService.currentPublicUserId();
     if (myId == null) return [];
     final rows = await _myRequestRows();
+    if (rows.length > 100) {
+      return await Isolate.run(() {
+        return rows
+            .where((r) => r['status'] == 'accepted')
+            .map((r) => _toFriendRequest(r, myId))
+            .toList();
+      });
+    }
     return rows
         .where((r) => r['status'] == 'accepted')
         .map((r) => _toFriendRequest(r, myId))
@@ -43,6 +52,14 @@ abstract final class FriendsService {
     final myId = await UserService.currentPublicUserId();
     if (myId == null) return [];
     final rows = await _myRequestRows();
+    if (rows.length > 100) {
+      return await Isolate.run(() {
+        return rows
+            .where((r) => r['status'] == 'pending' && r['addressee_id'] == myId)
+            .map((r) => _toFriendRequest(r, myId))
+            .toList();
+      });
+    }
     return rows
         .where((r) => r['status'] == 'pending' && r['addressee_id'] == myId)
         .map((r) => _toFriendRequest(r, myId))
@@ -54,6 +71,14 @@ abstract final class FriendsService {
     final myId = await UserService.currentPublicUserId();
     if (myId == null) return [];
     final rows = await _myRequestRows();
+    if (rows.length > 100) {
+      return await Isolate.run(() {
+        return rows
+            .where((r) => r['status'] == 'pending' && r['requester_id'] == myId)
+            .map((r) => _toFriendRequest(r, myId))
+            .toList();
+      });
+    }
     return rows
         .where((r) => r['status'] == 'pending' && r['requester_id'] == myId)
         .map((r) => _toFriendRequest(r, myId))
@@ -99,15 +124,19 @@ abstract final class FriendsService {
       return;
     }
 
-    await SupabaseService.client.from('friend_requests').insert({
+    final insertRes = await SupabaseService.client.from('friend_requests').insert({
       'requester_id': myId,
       'addressee_id': otherUserId,
-    });
+    }).select('id').single();
+
+    final requestId = insertRes['id'] as String;
+
     unawaited(
       ApiService.notifyFriendRequest(
         requesterId: myId,
         addresseeId: otherUserId,
         event: 'sent',
+        requestId: requestId,
       ).catchError((_) {}),
     );
   }
@@ -127,6 +156,7 @@ abstract final class FriendsService {
         requesterId: row['requester_id'] as String,
         addresseeId: row['addressee_id'] as String,
         event: 'accepted',
+        requestId: requestId,
       ).catchError((_) {}),
     );
   }

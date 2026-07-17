@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
 
@@ -8,6 +9,7 @@ import '../models/models.dart';
 import '../services/expenses_service.dart';
 import '../services/groups_service.dart';
 import '../services/realtime_service.dart';
+import '../core/route_transition_mixin.dart';
 import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 import 'expense_comments_screen.dart';
@@ -46,18 +48,70 @@ class ExpensesScreen extends StatefulWidget {
   State<ExpensesScreen> createState() => _ExpensesScreenState();
 }
 
-class _ExpensesScreenState extends State<ExpensesScreen> {
+class _ExpensesScreenState extends State<ExpensesScreen>
+    with RouteTransitionMixin<ExpensesScreen> {
   (List<Expense>, List<AppUser>)? _data;
+  (List<Expense>, List<AppUser>)? _pendingData;
+  Object? _pendingError;
   bool _loading = true;
   Object? _error;
   GroupRealtimeSubscription? _sub;
   String _query = '';
+  final Set<String> _pendingDeletions = {};
+
+  Future<void> _deleteExpenseOptimistically(Expense expense) async {
+    setState(() {
+      _pendingDeletions.add(expense.id);
+    });
+    try {
+      await ExpensesService.deleteExpense(expense.id);
+      AppHaptics.medium();
+    } catch (e) {
+      AppHaptics.error();
+      setState(() {
+        _pendingDeletions.remove(expense.id);
+      });
+      if (mounted) {
+        showCupertinoDialog<void>(
+          context: context,
+          builder: (context) => CupertinoAlertDialog(
+            title: const Text('Delete Failed'),
+            content: Text('Could not delete expense: $e'),
+            actions: [
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _load();
     _sub = GroupRealtimeSubscription(widget.groupId, _load);
+  }
+
+  @override
+  void onTransitionComplete() {
+    if (mounted && (_pendingData != null || _pendingError != null)) {
+      setState(() {
+        if (_pendingData != null) {
+          _data = _pendingData;
+          _error = null;
+        } else {
+          _error = _pendingError;
+        }
+        _loading = false;
+      });
+      _pendingData = null;
+      _pendingError = null;
+    }
   }
 
   @override
@@ -77,6 +131,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         GroupsService.members(widget.groupId),
       ).wait;
       if (!mounted) return;
+
+      if (!transitionCompleted) {
+        _pendingData = data;
+        _pendingError = null;
+        return;
+      }
+
       setState(() {
         _data = data;
         _error = null;
@@ -84,6 +145,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+
+      if (!transitionCompleted) {
+        _pendingError = e;
+        _pendingData = null;
+        return;
+      }
+
       setState(() {
         _error = e;
         _loading = false;
@@ -158,7 +226,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 }
 
                 final q = _query.trim().toLowerCase();
-                final expenses = q.isEmpty
+                var expenses = q.isEmpty
                     ? allExpenses
                     : allExpenses.where((e) {
                         final category = ExpenseCategoryJson.fromWire(
@@ -167,6 +235,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         return e.description.toLowerCase().contains(q) ||
                             category.contains(q);
                       }).toList();
+
+                // Optimistic UI: Filter out pending deletions
+                expenses = expenses.where((e) => !_pendingDeletions.contains(e.id)).toList();
 
                 if (expenses.isEmpty) {
                   return EmptyState(
@@ -178,18 +249,36 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 return CupertinoListSection.insetGrouped(
                   children: [
                     for (final expense in expenses)
-                      CupertinoListTile.notched(
-                        leading: Icon(iconForCategory(expense.category)),
-                        title: Text(expense.description),
-                        subtitle: Text(
-                          '${_payerSummary(expense, nameOf)} · '
-                          '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
+                      Dismissible(
+                        key: Key(expense.id),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 20),
+                          color: CupertinoColors.destructiveRed,
+                          child: const Icon(
+                            CupertinoIcons.delete,
+                            color: CupertinoColors.white,
+                          ),
                         ),
-                        additionalInfo: Text(
-                          formatMoney(expense.totalAmount, widget.currency),
+                        confirmDismiss: (_) async {
+                          AppHaptics.light();
+                          await _deleteExpenseOptimistically(expense);
+                          return true;
+                        },
+                        child: CupertinoListTile.notched(
+                          leading: Icon(iconForCategory(expense.category)),
+                          title: Text(expense.description),
+                          subtitle: Text(
+                            '${_payerSummary(expense, nameOf)} · '
+                            '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
+                          ),
+                          additionalInfo: Text(
+                            formatMoney(expense.totalAmount, widget.currency),
+                          ),
+                          trailing: const CupertinoListTileChevron(),
+                          onTap: () => _openDetail(expense, nameOf),
                         ),
-                        trailing: const CupertinoListTileChevron(),
-                        onTap: () => _openDetail(expense, nameOf),
                       ),
                   ],
                 );
@@ -301,116 +390,123 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
         ),
       ),
       child: SafeArea(
-        child: Column(
-          children: [
-            CupertinoListSection.insetGrouped(
-              header: const Text('EXPENSE'),
-              children: [
-                CupertinoListTile.notched(
-                  title: const Text('Total'),
-                  additionalInfo: Text(
-                    formatMoney(expense.totalAmount, widget.currency),
-                  ),
-                ),
-                if (expense.payments.length <= 1)
-                  CupertinoListTile.notched(
-                    title: const Text('Paid by'),
-                    additionalInfo: Text(
-                      nameOf[expense.payerId] ?? expense.payerId,
-                    ),
-                  )
-                else
-                  for (final p in expense.payments)
-                    CupertinoListTile.notched(
-                      title: Text(
-                        p == expense.payments.first
-                            ? 'Paid by ${nameOf[p.userId] ?? p.userId}'
-                            : nameOf[p.userId] ?? p.userId,
-                      ),
-                      additionalInfo: Text(
-                        formatMoney(p.amountPaid, widget.currency),
-                      ),
-                    ),
-                CupertinoListTile.notched(
-                  title: const Text('Split'),
-                  additionalInfo: Text(expense.splitStrategy.label),
-                ),
-                CupertinoListTile.notched(
-                  leading: Icon(iconForCategory(expense.category)),
-                  title: const Text('Category'),
-                  additionalInfo: Text(
-                    ExpenseCategoryJson.fromWire(expense.category).label,
-                  ),
-                ),
-              ],
-            ),
-            if (expense.receiptUrl != null)
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            children: [
               CupertinoListSection.insetGrouped(
-                header: const Text('RECEIPT'),
+                header: const Text('EXPENSE'),
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      expense.receiptUrl!,
-                      height: 180,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stack) => const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text('Couldn’t load receipt image.'),
+                  CupertinoListTile.notched(
+                    title: const Text('Total'),
+                    additionalInfo: Text(
+                      formatMoney(expense.totalAmount, widget.currency),
+                    ),
+                  ),
+                  if (expense.payments.length <= 1)
+                    CupertinoListTile.notched(
+                      title: const Text('Paid by'),
+                      additionalInfo: Text(
+                        nameOf[expense.payerId] ?? expense.payerId,
                       ),
+                    )
+                  else
+                    for (final p in expense.payments)
+                      CupertinoListTile.notched(
+                        title: Text(
+                          p == expense.payments.first
+                              ? 'Paid by ${nameOf[p.userId] ?? p.userId}'
+                              : nameOf[p.userId] ?? p.userId,
+                        ),
+                        additionalInfo: Text(
+                          formatMoney(p.amountPaid, widget.currency),
+                        ),
+                      ),
+                  CupertinoListTile.notched(
+                    title: const Text('Split'),
+                    additionalInfo: Text(expense.splitStrategy.label),
+                  ),
+                  CupertinoListTile.notched(
+                    leading: Icon(iconForCategory(expense.category)),
+                    title: const Text('Category'),
+                    additionalInfo: Text(
+                      ExpenseCategoryJson.fromWire(expense.category).label,
                     ),
                   ),
                 ],
               ),
-            CupertinoListSection.insetGrouped(
-              children: [
-                CupertinoListTile.notched(
-                  leading: const Icon(CupertinoIcons.chat_bubble_2),
-                  title: const Text('Comments'),
-                  trailing: const CupertinoListTileChevron(),
-                  onTap: () {
-                    AppHaptics.light();
-                    Navigator.of(context).push(
-                      CupertinoPageRoute<void>(
-                        builder: (_) =>
-                            ExpenseCommentsScreen(expenseId: expense.id),
+              if (expense.receiptUrl != null)
+                CupertinoListSection.insetGrouped(
+                  header: const Text('RECEIPT'),
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: CachedNetworkImage(
+                        imageUrl: expense.receiptUrl!,
+                        height: 180,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => const SizedBox(
+                          height: 180,
+                          child: Center(child: CupertinoActivityIndicator()),
+                        ),
+                        errorWidget: (context, url, error) => const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('Couldn’t load receipt image.'),
+                        ),
                       ),
-                    );
-                  },
-                ),
-              ],
-            ),
-            CupertinoListSection.insetGrouped(
-              header: const Text('SPLIT DETAIL'),
-              children: [
-                for (final split in expense.splits)
-                  CupertinoListTile.notched(
-                    title: Text(nameOf[split.userId] ?? split.userId),
-                    additionalInfo: Text(
-                      formatMoney(split.calculatedAmountOwed, widget.currency),
                     ),
+                  ],
+                ),
+              CupertinoListSection.insetGrouped(
+                children: [
+                  CupertinoListTile.notched(
+                    leading: const Icon(CupertinoIcons.chat_bubble_2),
+                    title: const Text('Comments'),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: () {
+                      AppHaptics.light();
+                      Navigator.of(context).push(
+                        CupertinoPageRoute<void>(
+                          builder: (_) =>
+                              ExpenseCommentsScreen(expenseId: expense.id),
+                        ),
+                      );
+                    },
                   ),
-              ],
-            ),
-            CupertinoListSection.insetGrouped(
-              children: [
-                CupertinoListTile.notched(
-                  title: _deleting
-                      ? const Center(child: CupertinoActivityIndicator())
-                      : Text(
-                          'Delete Expense',
-                          style: TextStyle(
-                            color: CupertinoColors.systemRed.resolveFrom(
-                              context,
+                ],
+              ),
+              CupertinoListSection.insetGrouped(
+                header: const Text('SPLIT DETAIL'),
+                children: [
+                  for (final split in expense.splits)
+                    CupertinoListTile.notched(
+                      title: Text(nameOf[split.userId] ?? split.userId),
+                      additionalInfo: Text(
+                        formatMoney(split.calculatedAmountOwed, widget.currency),
+                      ),
+                    ),
+                ],
+              ),
+              CupertinoListSection.insetGrouped(
+                children: [
+                  CupertinoListTile.notched(
+                    title: _deleting
+                        ? const Center(child: CupertinoActivityIndicator())
+                        : Text(
+                            'Delete Expense',
+                            style: TextStyle(
+                              color: CupertinoColors.systemRed.resolveFrom(
+                                context,
+                              ),
                             ),
                           ),
-                        ),
-                  onTap: _deleting ? null : _confirmDelete,
-                ),
-              ],
-            ),
-          ],
+                    onTap: _deleting ? null : _confirmDelete,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

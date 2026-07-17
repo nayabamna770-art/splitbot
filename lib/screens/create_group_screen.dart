@@ -93,51 +93,60 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 ),
               ],
             ),
-            CupertinoListSection.insetGrouped(
-              header: const Text('ADD FRIENDS'),
-              footer: const Text(
-                'Only your accepted friends can be added to a group. Go to the Friends tab to send a request first.',
-              ),
-              children: [
-                FutureBuilder<List<FriendRequest>>(
-                  future: _friends,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const CupertinoListTile.notched(
+            FutureBuilder<List<FriendRequest>>(
+              future: _friends,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return CupertinoListSection.insetGrouped(
+                    header: const Text('ADD FRIENDS'),
+                    children: const [
+                      CupertinoListTile.notched(
                         title: Center(child: CupertinoActivityIndicator()),
-                      );
-                    }
-                    final friends = snapshot.data ?? [];
-                    if (friends.isEmpty) {
-                      return const CupertinoListTile.notched(
+                      ),
+                    ],
+                  );
+                }
+                final friends = snapshot.data ?? [];
+                if (friends.isEmpty) {
+                  return CupertinoListSection.insetGrouped(
+                    header: const Text('ADD FRIENDS'),
+                    footer: const Text(
+                      'Only your accepted friends can be added to a group. Go to the Friends tab to send a request first.',
+                    ),
+                    children: const [
+                      CupertinoListTile.notched(
                         title: Text('No friends yet.'),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (final f in friends)
-                          CupertinoListTile.notched(
-                            title: Text(f.otherUser.displayName),
-                            trailing: _selected.contains(f.otherUser.id)
-                                ? const Icon(
-                                    CupertinoIcons.check_mark_circled_solid,
-                                    color: CupertinoColors.activeBlue,
-                                  )
-                                : const Icon(CupertinoIcons.circle),
-                            onTap: () => setState(() {
-                              AppHaptics.selection();
-                              if (_selected.contains(f.otherUser.id)) {
-                                _selected.remove(f.otherUser.id);
-                              } else {
-                                _selected.add(f.otherUser.id);
-                              }
-                            }),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
+                      ),
+                    ],
+                  );
+                }
+                return CupertinoListSection.insetGrouped(
+                  header: const Text('ADD FRIENDS'),
+                  footer: const Text(
+                    'Only your accepted friends can be added to a group. Go to the Friends tab to send a request first.',
+                  ),
+                  children: [
+                    for (final f in friends)
+                      CupertinoListTile.notched(
+                        title: Text(f.otherUser.displayName),
+                        trailing: _selected.contains(f.otherUser.id)
+                            ? const Icon(
+                                CupertinoIcons.check_mark_circled_solid,
+                                color: CupertinoColors.activeBlue,
+                              )
+                            : const Icon(CupertinoIcons.circle),
+                        onTap: () => setState(() {
+                          AppHaptics.selection();
+                          if (_selected.contains(f.otherUser.id)) {
+                            _selected.remove(f.otherUser.id);
+                          } else {
+                            _selected.add(f.otherUser.id);
+                          }
+                        }),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),

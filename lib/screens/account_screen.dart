@@ -8,6 +8,7 @@ import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/supabase_service.dart';
 import '../services/user_service.dart';
+import '../widgets/widgets.dart';
 
 /// Account tab: the signed-in user's identity + sign-out (with an iOS
 /// action-sheet confirmation). Settings-style inset-grouped lists per
@@ -181,33 +182,19 @@ class _AccountScreenState extends State<AccountScreen> {
                   child: Stack(
                     alignment: Alignment.bottomRight,
                     children: [
-                      ClipOval(
-                        child: SizedBox(
-                          width: 88,
-                          height: 88,
-                          child: _uploadingAvatar
-                              ? const Center(
-                                  child: CupertinoActivityIndicator(),
-                                )
-                              : _avatarUrl != null
-                              ? Image.network(
-                                  _avatarUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stack) => Icon(
-                                    CupertinoIcons.person_crop_circle_fill,
-                                    size: 88,
-                                    color: CupertinoColors.systemGrey2
-                                        .resolveFrom(context),
-                                  ),
-                                )
-                              : Icon(
-                                  CupertinoIcons.person_crop_circle_fill,
-                                  size: 88,
-                                  color: CupertinoColors.systemGrey2
-                                      .resolveFrom(context),
-                                ),
-                        ),
-                      ),
+                      _uploadingAvatar
+                          ? const SizedBox(
+                              width: 88,
+                              height: 88,
+                              child: Center(
+                                child: CupertinoActivityIndicator(),
+                              ),
+                            )
+                          : UserAvatar(
+                              url: _avatarUrl,
+                              size: 88,
+                              fallbackIcon: CupertinoIcons.person_crop_circle_fill,
+                            ),
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(

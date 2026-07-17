@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:decimal/decimal.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_logger.dart';
 import '../core/env.dart';
 import '../models/models.dart';
+import 'supabase_service.dart';
 
 const _timeout = Duration(seconds: 15);
 
@@ -304,15 +306,50 @@ abstract final class ApiService {
     required String requesterId,
     required String addresseeId,
     required String event,
+    String? requestId,
   }) async {
-    if (!Env.isApiConfigured) return;
-    await _post(
-      _uri('/notifications/friend-request'),
-      body: jsonEncode({
-        'requester_id': requesterId,
-        'addressee_id': addresseeId,
-        'event': event,
-      }),
-    );
+    try {
+      final db = SupabaseService.client;
+      
+      if (event == 'sent') {
+        final requesterRes = await db
+            .from('users')
+            .select('display_name')
+            .eq('id', requesterId)
+            .maybeSingle();
+        final requesterName = requesterRes?['display_name'] ?? 'Someone';
+
+        await db.functions.invoke('send-notification', body: {
+          'userId': addresseeId,
+          'title': 'New friend request',
+          'body': '$requesterName wants to be your friend on SplitBot',
+          'data': {
+            'type': 'friend_request',
+            'event': 'sent',
+            'request_id': ?requestId,
+          },
+        });
+      } else if (event == 'accepted') {
+        final addresseeRes = await db
+            .from('users')
+            .select('display_name')
+            .eq('id', addresseeId)
+            .maybeSingle();
+        final addresseeName = addresseeRes?['display_name'] ?? 'Someone';
+
+        await db.functions.invoke('send-notification', body: {
+          'userId': requesterId,
+          'title': 'Friend request accepted',
+          'body': '$addresseeName accepted your friend request',
+          'data': {
+            'type': 'friend_request',
+            'event': 'accepted',
+            'request_id': ?requestId,
+          },
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to send friend-request push notification: $e');
+    }
   }
 }
