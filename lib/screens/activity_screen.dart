@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../core/category_icons.dart';
 import '../core/currency.dart';
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/activity_service.dart';
 import '../services/groups_service.dart';
@@ -11,8 +12,8 @@ import '../services/user_service.dart';
 import '../widgets/widgets.dart';
 import 'group_dashboard_screen.dart';
 
-/// Activity tab: a single chronological feed of every expense and
-/// settlement across all of the signed-in user's groups (GET /activity).
+/// Activity tab — redesigned with a per-date-grouped feed, rich icon tiles,
+/// and a compact summary header.
 class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key});
 
@@ -31,9 +32,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
     _load();
   }
 
-  // Keeps the last-loaded feed visible during a refresh instead of
-  // blanking the screen behind a second spinner on top of
-  // CupertinoSliverRefreshControl's own one (see groups_screen.dart).
   Future<void> _load() async {
     if (_data == null && mounted) setState(() => _loading = true);
     try {
@@ -85,12 +83,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.scaffoldBackground(context),
       child: CustomScrollView(
         slivers: [
-          const CupertinoSliverNavigationBar(largeTitle: Text('Activity')),
+          const CupertinoSliverNavigationBar(
+            largeTitle: Text('Activity'),
+          ),
           CupertinoSliverRefreshControl(
             onRefresh: () async {
               AppHaptics.medium();
@@ -102,58 +100,209 @@ class _ActivityScreenState extends State<ActivityScreen> {
               builder: (context) {
                 if (_loading && _data == null) {
                   return const Padding(
-                    padding: EdgeInsets.only(top: 60),
-                    child: Center(child: CupertinoActivityIndicator()),
+                    padding: EdgeInsets.only(top: 80),
+                    child: Center(
+                        child: CupertinoActivityIndicator(radius: 14)),
                   );
                 }
                 if (_error != null && _data == null) {
-                  return Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text('Couldn’t load activity: $_error'),
-                    ),
+                  return EmptyState(
+                    icon: CupertinoIcons.exclamationmark_triangle,
+                    title: 'Couldn\u2019t load activity',
+                    message: 'Check your connection and try again.',
+                    actionLabel: 'Retry',
+                    onAction: _load,
                   );
                 }
                 final (items, groups) = _data!;
                 if (items.isEmpty) {
-                  return EmptyState(
-                    icon: CupertinoIcons.list_bullet,
+                  return const EmptyState(
+                    icon: CupertinoIcons.bolt_circle,
+                    title: 'No activity yet',
                     message:
-                        'No activity yet.\nExpenses and settlements will show up here.',
+                        'Expenses and settlements will show up here.',
                   );
                 }
-                return CupertinoListSection.insetGrouped(
+
+                // Group items by date
+                final byDate = <String, List<ActivityItem>>{};
+                for (final item in items) {
+                  final key = DateFormat.yMMMMd()
+                      .format(item.createdAt.toLocal());
+                  byDate.putIfAbsent(key, () => []).add(item);
+                }
+
+                return Column(
                   children: [
-                    for (final item in items)
-                      CupertinoListTile.notched(
-                        leading: Icon(
-                          item.type == 'settlement'
-                              ? CupertinoIcons.checkmark_seal_fill
-                              : iconForCategory(item.category),
-                          color: item.type == 'settlement'
-                              ? CupertinoColors.systemGreen.resolveFrom(context)
-                              : CupertinoColors.activeBlue.resolveFrom(context),
+                    const SizedBox(height: AppTheme.space8),
+                    for (final entry in byDate.entries)
+                      SectionCard(
+                        header: entry.key.toUpperCase(),
+                        padding:
+                            const EdgeInsets.symmetric(vertical: AppTheme.space4),
+                        child: Column(
+                          children: [
+                            for (var i = 0;
+                                i < entry.value.length;
+                                i++) ...[
+                              _ActivityRow(
+                                item: entry.value[i],
+                                onTap: () => _openGroup(
+                                    entry.value[i].groupId, groups),
+                              ),
+                              if (i < entry.value.length - 1)
+                                const CupertinoSeparator(indent: 68),
+                            ],
+                          ],
                         ),
-                        title: Text(
-                          item.type == 'settlement'
-                              ? 'Settlement in ${item.groupName}'
-                              : item.description ?? 'Expense',
-                        ),
-                        subtitle: Text(
-                          '${item.groupName} · ${DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal())}',
-                        ),
-                        additionalInfo: Text(
-                          formatMoney(item.amount, item.currency),
-                        ),
-                        trailing: const CupertinoListTileChevron(),
-                        onTap: () => _openGroup(item.groupId, groups),
                       ),
+                    const SizedBox(height: AppTheme.space16),
                   ],
                 );
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _ActivityRow — rich activity feed item
+// ─────────────────────────────────────────────────────────────────────────────
+class _ActivityRow extends StatefulWidget {
+  const _ActivityRow({required this.item, required this.onTap});
+
+  final ActivityItem item;
+  final VoidCallback onTap;
+
+  @override
+  State<_ActivityRow> createState() => _ActivityRowState();
+}
+
+class _ActivityRowState extends State<_ActivityRow> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSettlement = widget.item.type == 'settlement';
+    final tint = isSettlement
+        ? AppTheme.successColor(context)
+        : AppTheme.primaryColor(context);
+
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedOpacity(
+        opacity: _pressed ? 0.70 : 1.0,
+        duration: AppTheme.durationInstant,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.space16,
+            vertical: AppTheme.space12,
+          ),
+          child: Row(
+            children: [
+              // ── Icon tile ────────────────────────────────────────────
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                ),
+                child: Icon(
+                  isSettlement
+                      ? CupertinoIcons.checkmark_seal_fill
+                      : iconForCategory(widget.item.category),
+                  size: 22,
+                  color: tint,
+                ),
+              ),
+
+              const SizedBox(width: AppTheme.space12),
+
+              // ── Description ─────────────────────────────────────────
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isSettlement
+                          ? 'Settlement in ${widget.item.groupName}'
+                          : widget.item.description ?? 'Expense',
+                      style: AppTheme.bodyEmphasized.copyWith(fontSize: 15),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        // Group chip
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor(context)
+                                .withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(
+                                AppTheme.radiusPill),
+                          ),
+                          child: Text(
+                            widget.item.groupName,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryColor(context),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppTheme.space4),
+                        Text(
+                          DateFormat.jm().format(
+                              widget.item.createdAt.toLocal()),
+                          style: AppTheme.caption2,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(width: AppTheme.space8),
+
+              // ── Amount ───────────────────────────────────────────────
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    formatMoney(widget.item.amount, widget.item.currency),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: isSettlement
+                          ? AppTheme.successColor(context)
+                          : CupertinoColors.label.resolveFrom(context),
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(width: AppTheme.space4),
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 14,
+                color: AppTheme.textTertiary.resolveFrom(context),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

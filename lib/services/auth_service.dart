@@ -1,15 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'push_service.dart';
 import 'supabase_service.dart';
 import 'user_service.dart';
 
-/// Deep link Supabase redirects back to after the Google OAuth flow.
+/// Deep link / URL Supabase redirects back to after the Google OAuth flow.
 ///
-/// Registered in AndroidManifest.xml (intent-filter) and ios/Runner/Info.plist
-/// (CFBundleURLTypes), and it must be added to the Supabase dashboard under
-/// Auth -> URL Configuration -> Redirect URLs (see SETUP_AUTH_PUSH.md).
-const String kAuthRedirectUrl = 'splitbot://auth-callback';
+/// Mobile: `splitbot://auth-callback` (AndroidManifest + iOS CFBundleURLTypes).
+/// Web: current origin (e.g. `http://localhost:xxxxx/`) so the browser can
+/// return to the Flutter web app. Both must be listed in Supabase
+/// Auth → URL Configuration → Redirect URLs (see SETUP_AUTH_PUSH.md).
+String get kAuthRedirectUrl =>
+    kIsWeb ? Uri.base.origin : 'splitbot://auth-callback';
 
 /// Thin wrapper around Supabase Auth (GoTrue).
 ///
@@ -57,7 +60,11 @@ abstract final class AuthService {
     return _auth.signInWithOAuth(
       OAuthProvider.google,
       redirectTo: kAuthRedirectUrl,
-      authScreenLaunchMode: LaunchMode.externalApplication,
+      // Web must stay in-browser so the redirect lands back on this origin.
+      // Mobile opens an external browser, then deep-links into the app.
+      authScreenLaunchMode: kIsWeb
+          ? LaunchMode.platformDefault
+          : LaunchMode.externalApplication,
     );
   }
 

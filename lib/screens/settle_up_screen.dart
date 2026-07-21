@@ -2,15 +2,12 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/groups_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/widgets.dart';
 
-/// Settle-up flow (PRD FR-7, FR-16): record a cash/UPI settlement between a
-/// debtor and creditor. We only RECORD settlements — no money moves (PRD
-/// non-goals). Pre-fills from the simplified-debt suggestions on the group
-/// dashboard when navigated there directly.
 class SettleUpScreen extends StatefulWidget {
   const SettleUpScreen({
     super.key,
@@ -152,16 +149,14 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
   String _nameOf(String? id) => _members
       .firstWhere(
         (m) => m.id == id,
-        orElse: () => const AppUser(id: '', displayName: '—'),
+        orElse: () => const AppUser(id: '', displayName: '\u2014'),
       )
       .displayName;
 
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.screenBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('Settle Up'),
         leading: CupertinoButton(
@@ -174,7 +169,10 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
             : CupertinoButton(
                 padding: EdgeInsets.zero,
                 onPressed: haptic(_submit),
-                child: const Text('Record'),
+                child: const Text(
+                  'Record',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
       ),
       child: _loading
@@ -183,14 +181,34 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
               child: ListView(
                 children: [
                   ErrorBanner(message: _error),
+                  const SizedBox(height: AppTheme.space8),
+                  Center(
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppTheme.success
+                            .resolveFrom(context)
+                            .withValues(alpha: 0.14),
+                      ),
+                      child: Icon(
+                        CupertinoIcons.checkmark_seal_fill,
+                        size: 32,
+                        color: AppTheme.success.resolveFrom(context),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.space20),
                   CupertinoListSection.insetGrouped(
-                    footer: const Text(
-                      'Records that a payment happened — SplitBot never moves money.',
+                    footer: Text(
+                      'Records that a payment happened \u2014 SplitBot never moves money.',
+                      style: AppTheme.caption,
                     ),
                     children: [
                       CupertinoListTile.notched(
-                        title: const Text('Paid by'),
-                        additionalInfo: Text(_nameOf(_debtorId)),
+                        title: Text('Paid by', style: AppTheme.body),
+                        additionalInfo: Text(_nameOf(_debtorId), style: AppTheme.bodyEmphasized),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _pickMember(
                           'Who paid?',
@@ -199,8 +217,8 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                         ),
                       ),
                       CupertinoListTile.notched(
-                        title: const Text('Paid to'),
-                        additionalInfo: Text(_nameOf(_creditorId)),
+                        title: Text('Paid to', style: AppTheme.body),
+                        additionalInfo: Text(_nameOf(_creditorId), style: AppTheme.bodyEmphasized),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => _pickMember(
                           'Who received it?',
@@ -210,8 +228,9 @@ class _SettleUpScreenState extends State<SettleUpScreen> {
                       ),
                       CupertinoTextFormFieldRow(
                         controller: _amountController,
-                        prefix: Text(widget.currency),
+                        prefix: Text(widget.currency, style: AppTheme.caption),
                         placeholder: 'Amount',
+                        style: AppTheme.bodyEmphasized.copyWith(fontSize: 20),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),

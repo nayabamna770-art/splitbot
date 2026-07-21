@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/physics.dart';
 
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import 'liquid_glass_blur.dart';
 
 class CupertinoSpringBottomSheet extends StatefulWidget {
@@ -117,7 +118,9 @@ class _CupertinoSpringBottomSheetState extends State<CupertinoSpringBottomSheet>
           onVerticalDragUpdate: _onVerticalDragUpdate,
           onVerticalDragEnd: _onVerticalDragEnd,
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppTheme.radiusSheet),
+            ),
             child: LiquidGlassBlur(
               child: Container(
                 decoration: BoxDecoration(
@@ -125,7 +128,9 @@ class _CupertinoSpringBottomSheetState extends State<CupertinoSpringBottomSheet>
                           ? CupertinoColors.black
                           : CupertinoColors.white)
                       .withValues(alpha: 0.35),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(AppTheme.radiusSheet),
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: CupertinoColors.black.withValues(alpha: isDark ? 0.3 : 0.1),
@@ -136,53 +141,57 @@ class _CupertinoSpringBottomSheetState extends State<CupertinoSpringBottomSheet>
                 ),
                 child: SafeArea(
                   top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 10),
-                      width: 40,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: CupertinoColors.systemGrey3.resolveFrom(context),
-                        borderRadius: BorderRadius.circular(2.5),
-                      ),
-                    ),
-                  ),
-                  if (widget.title != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Text(
-                        widget.title!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: theme.textTheme.textStyle.color,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: AppTheme.space8),
+                          width: 40,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: CupertinoColors.systemGrey3.resolveFrom(context),
+                            borderRadius: BorderRadius.circular(2.5),
+                          ),
                         ),
                       ),
-                    ),
-                    Container(
-                      height: 0.5,
-                      color: CupertinoColors.separator.resolveFrom(context),
-                    ),
-                  ],
-                  Flexible(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      child: widget.child,
-                    ),
+                      if (widget.title != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppTheme.space16,
+                            0,
+                            AppTheme.space16,
+                            AppTheme.space12,
+                          ),
+                          child: Text(
+                            widget.title!,
+                            textAlign: TextAlign.center,
+                            style: AppTheme.bodyEmphasized.copyWith(
+                              fontSize: 18,
+                              color: theme.textTheme.textStyle.color,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          height: 0.5,
+                          color: AppTheme.separator.resolveFrom(context),
+                        ),
+                      ],
+                      Flexible(
+                        child: SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          child: widget.child,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  ),
-);
+    );
   }
 }

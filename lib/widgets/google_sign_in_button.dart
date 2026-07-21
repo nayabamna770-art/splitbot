@@ -7,8 +7,12 @@ import 'package:flutter/cupertino.dart';
 /// dark: #131314 fill with #8E918F stroke and #E3E3E3 label; the multicolor
 /// "G" mark at the leading edge, medium-weight label).
 ///
+/// Colors, stroke widths, and proportions here follow Google's official
+/// branding spec and are intentionally NOT tied to AppTheme tokens — do not
+/// restyle to match app theming.
+///
 /// The "G" is drawn with a [CustomPainter] so no image asset is needed.
-class GoogleSignInButton extends StatelessWidget {
+class GoogleSignInButton extends StatefulWidget {
   const GoogleSignInButton({
     super.key,
     required this.onPressed,
@@ -17,6 +21,13 @@ class GoogleSignInButton extends StatelessWidget {
 
   final VoidCallback? onPressed;
   final bool isLoading;
+
+  @override
+  State<GoogleSignInButton> createState() => _GoogleSignInButtonState();
+}
+
+class _GoogleSignInButtonState extends State<GoogleSignInButton> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -28,35 +39,49 @@ class GoogleSignInButton extends StatelessWidget {
     final border = isDark ? const Color(0xFF8E918F) : const Color(0xFF747775);
     final label = isDark ? const Color(0xFFE3E3E3) : const Color(0xFF1F1F1F);
 
-    return CupertinoButton(
-      padding: EdgeInsets.zero,
-      onPressed: isLoading ? null : onPressed,
-      child: Container(
-        height: 50,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(color: border),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (isLoading)
-              const CupertinoActivityIndicator()
-            else ...[
-              const _GoogleLogo(size: 20),
-              const SizedBox(width: 10),
-              Text(
-                'Continue with Google',
-                style: TextStyle(
-                  color: label,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
+    return Semantics(
+      button: true,
+      label: 'Continue with Google',
+      enabled: !widget.isLoading && widget.onPressed != null,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        child: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: widget.isLoading ? null : widget.onPressed,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 120),
+            opacity: _pressed ? 0.75 : 1.0,
+            child: Container(
+              height: 50,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(color: border),
               ),
-            ],
-          ],
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (widget.isLoading)
+                    const CupertinoActivityIndicator()
+                  else ...[
+                    const _GoogleLogo(size: 20),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Continue with Google',
+                      style: TextStyle(
+                        color: label,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -98,14 +123,11 @@ class _GoogleLogoPainter extends CustomPainter {
 
     double deg(double d) => d * math.pi / 180;
 
-    // Angles: 0° = 3 o'clock, positive sweep = clockwise. The G's gap sits
-    // between ~-45° (red's end, top-right) and 0° (the blue crossbar).
     canvas.drawArc(arcRect, deg(0), deg(50), false, paint..color = _blue);
     canvas.drawArc(arcRect, deg(45), deg(95), false, paint..color = _green);
     canvas.drawArc(arcRect, deg(135), deg(85), false, paint..color = _yellow);
     canvas.drawArc(arcRect, deg(215), deg(100), false, paint..color = _red);
 
-    // Blue crossbar: from the center out to the right edge of the ring.
     final center = size.center(Offset.zero);
     canvas.drawRect(
       Rect.fromLTRB(

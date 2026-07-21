@@ -1,14 +1,12 @@
 import 'package:flutter/cupertino.dart';
 
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/friends_service.dart';
 import '../services/groups_service.dart';
 import '../widgets/widgets.dart';
 
-/// New Group (Splitwise-style, per owner's request): name + pick members
-/// from your accepted friends — no open/UUID-based joining. RLS backs this
-/// up regardless of what the UI allows (backend/migrations/004_friends.sql).
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
 
@@ -59,9 +57,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.screenBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('New Group'),
         leading: CupertinoButton(
@@ -74,14 +70,27 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             : CupertinoButton(
                 padding: EdgeInsets.zero,
                 onPressed: _create,
-                child: const Text('Create'),
+                child: Text(
+                  'Create',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: _selected.isEmpty && _nameController.text.trim().isEmpty
+                        ? AppTheme.textTertiary.resolveFrom(context)
+                        : AppTheme.primary.resolveFrom(context),
+                  ),
+                ),
               ),
       ),
       child: SafeArea(
         child: ListView(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.space16,
+                AppTheme.space16,
+                AppTheme.space16,
+                0,
+              ),
               child: ErrorBanner(message: _error),
             ),
             CupertinoListSection.insetGrouped(
@@ -90,6 +99,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   controller: _nameController,
                   placeholder: 'Group name',
                   autofocus: true,
+                  style: AppTheme.bodyEmphasized,
+                  onChanged: (_) => setState(() {}),
                 ),
               ],
             ),
@@ -98,7 +109,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
                   return CupertinoListSection.insetGrouped(
-                    header: const Text('ADD FRIENDS'),
+                    header: Text('ADD FRIENDS', style: AppTheme.headline),
                     children: const [
                       CupertinoListTile.notched(
                         title: Center(child: CupertinoActivityIndicator()),
@@ -109,32 +120,42 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 final friends = snapshot.data ?? [];
                 if (friends.isEmpty) {
                   return CupertinoListSection.insetGrouped(
-                    header: const Text('ADD FRIENDS'),
-                    footer: const Text(
+                    header: Text('ADD FRIENDS', style: AppTheme.headline),
+                    footer: Text(
                       'Only your accepted friends can be added to a group. Go to the Friends tab to send a request first.',
+                      style: AppTheme.caption,
                     ),
-                    children: const [
+                    children: [
                       CupertinoListTile.notched(
-                        title: Text('No friends yet.'),
+                        title: Text('No friends yet.', style: AppTheme.body),
                       ),
                     ],
                   );
                 }
                 return CupertinoListSection.insetGrouped(
-                  header: const Text('ADD FRIENDS'),
-                  footer: const Text(
+                  header: Text('ADD FRIENDS', style: AppTheme.headline),
+                  footer: Text(
                     'Only your accepted friends can be added to a group. Go to the Friends tab to send a request first.',
+                    style: AppTheme.caption,
                   ),
                   children: [
                     for (final f in friends)
                       CupertinoListTile.notched(
-                        title: Text(f.otherUser.displayName),
+                        leading: UserAvatar(
+                          url: f.otherUser.avatarUrl,
+                          name: f.otherUser.displayName,
+                          size: 34,
+                        ),
+                        title: Text(f.otherUser.displayName, style: AppTheme.body),
                         trailing: _selected.contains(f.otherUser.id)
-                            ? const Icon(
+                            ? Icon(
                                 CupertinoIcons.check_mark_circled_solid,
-                                color: CupertinoColors.activeBlue,
+                                color: AppTheme.primary.resolveFrom(context),
                               )
-                            : const Icon(CupertinoIcons.circle),
+                            : Icon(
+                                CupertinoIcons.circle,
+                                color: AppTheme.textTertiary.resolveFrom(context),
+                              ),
                         onTap: () => setState(() {
                           AppHaptics.selection();
                           if (_selected.contains(f.otherUser.id)) {

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../core/category_icons.dart';
 import '../core/currency.dart';
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/expenses_service.dart';
 import '../services/groups_service.dart';
@@ -14,8 +15,6 @@ import '../widgets/widgets.dart';
 import 'add_expense_screen.dart';
 import 'expense_comments_screen.dart';
 
-/// "Alice paid" / "Alice and Bob paid" / "Alice and 2 others paid" — reads
-/// naturally whether one or several people fronted the expense.
 String _payerSummary(Expense expense, Map<String, String> nameOf) {
   final payers = expense.payments;
   if (payers.length <= 1) {
@@ -23,15 +22,13 @@ String _payerSummary(Expense expense, Map<String, String> nameOf) {
   }
   final first = nameOf[payers.first.userId] ?? payers.first.userId;
   final rest = payers.length - 1;
-  final others = rest == 1
-      ? (nameOf[payers[1].userId] ?? payers[1].userId)
-      : '$rest others';
+  final others =
+      rest == 1 ? (nameOf[payers[1].userId] ?? payers[1].userId) : '$rest others';
   return '$first and $others paid';
 }
 
-/// Expense list + detail (PRD FR-4, FR-16): chronological expenses for a
-/// group, each row showing description, payer, and total. Tapping a row
-/// shows the full split detail; edit/delete happens from there (PRD FR-3).
+/// Expense list — redesigned with category icon tiles, a polished search bar,
+/// and a rich detail screen with a gradient amount hero.
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({
     super.key,
@@ -120,9 +117,6 @@ class _ExpensesScreenState extends State<ExpensesScreen>
     super.dispose();
   }
 
-  // Keeps the last-loaded list visible during a refresh instead of
-  // blanking the screen behind a second spinner on top of
-  // CupertinoSliverRefreshControl's own one (see groups_screen.dart).
   Future<void> _load() async {
     if (_data == null && mounted) setState(() => _loading = true);
     try {
@@ -131,13 +125,11 @@ class _ExpensesScreenState extends State<ExpensesScreen>
         GroupsService.members(widget.groupId),
       ).wait;
       if (!mounted) return;
-
       if (!transitionCompleted) {
         _pendingData = data;
         _pendingError = null;
         return;
       }
-
       setState(() {
         _data = data;
         _error = null;
@@ -145,13 +137,11 @@ class _ExpensesScreenState extends State<ExpensesScreen>
       });
     } catch (e) {
       if (!mounted) return;
-
       if (!transitionCompleted) {
         _pendingError = e;
         _pendingData = null;
         return;
       }
-
       setState(() {
         _error = e;
         _loading = false;
@@ -177,12 +167,10 @@ class _ExpensesScreenState extends State<ExpensesScreen>
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.scaffoldBackground(context),
       child: CustomScrollView(
         slivers: [
-          CupertinoSliverNavigationBar(largeTitle: const Text('Expenses')),
+          const CupertinoSliverNavigationBar(largeTitle: Text('Expenses')),
           CupertinoSliverRefreshControl(
             onRefresh: () async {
               AppHaptics.medium();
@@ -191,7 +179,10 @@ class _ExpensesScreenState extends State<ExpensesScreen>
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.space16,
+                vertical: AppTheme.space8,
+              ),
               child: CupertinoSearchTextField(
                 placeholder: 'Search expenses',
                 onChanged: (v) => setState(() => _query = v),
@@ -203,25 +194,29 @@ class _ExpensesScreenState extends State<ExpensesScreen>
               builder: (context) {
                 if (_loading && _data == null) {
                   return const Padding(
-                    padding: EdgeInsets.only(top: 60),
-                    child: Center(child: CupertinoActivityIndicator()),
+                    padding: EdgeInsets.only(top: 80),
+                    child:
+                        Center(child: CupertinoActivityIndicator(radius: 14)),
                   );
                 }
                 if (_error != null && _data == null) {
-                  return Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text('Couldn’t load expenses: $_error'),
-                    ),
+                  return EmptyState(
+                    icon: CupertinoIcons.exclamationmark_triangle,
+                    title: 'Couldn\u2019t load expenses',
+                    message: 'Check your connection and try again.',
+                    actionLabel: 'Retry',
+                    onAction: _load,
                   );
                 }
                 final (allExpenses, members) = _data!;
                 final nameOf = {for (final m in members) m.id: m.displayName};
 
                 if (allExpenses.isEmpty) {
-                  return EmptyState(
+                  return const EmptyState(
                     icon: CupertinoIcons.doc_text,
-                    message: 'No expenses yet.',
+                    title: 'No expenses yet',
+                    message:
+                        'Add one from the group dashboard to get started.',
                   );
                 }
 
@@ -229,57 +224,69 @@ class _ExpensesScreenState extends State<ExpensesScreen>
                 var expenses = q.isEmpty
                     ? allExpenses
                     : allExpenses.where((e) {
-                        final category = ExpenseCategoryJson.fromWire(
-                          e.category,
-                        ).label.toLowerCase();
+                        final category =
+                            ExpenseCategoryJson.fromWire(e.category)
+                                .label
+                                .toLowerCase();
                         return e.description.toLowerCase().contains(q) ||
                             category.contains(q);
                       }).toList();
 
-                // Optimistic UI: Filter out pending deletions
-                expenses = expenses.where((e) => !_pendingDeletions.contains(e.id)).toList();
+                expenses = expenses
+                    .where((e) => !_pendingDeletions.contains(e.id))
+                    .toList();
 
                 if (expenses.isEmpty) {
                   return EmptyState(
                     icon: CupertinoIcons.search,
-                    message: 'No expenses match “$_query”.',
+                    title: 'No matches',
+                    message: 'Nothing found for \u201c$_query\u201d.',
                   );
                 }
 
-                return CupertinoListSection.insetGrouped(
+                return Column(
                   children: [
-                    for (final expense in expenses)
-                      Dismissible(
-                        key: Key(expense.id),
-                        direction: DismissDirection.endToStart,
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 20),
-                          color: CupertinoColors.destructiveRed,
-                          child: const Icon(
-                            CupertinoIcons.delete,
-                            color: CupertinoColors.white,
-                          ),
-                        ),
-                        confirmDismiss: (_) async {
-                          AppHaptics.light();
-                          await _deleteExpenseOptimistically(expense);
-                          return true;
-                        },
-                        child: CupertinoListTile.notched(
-                          leading: Icon(iconForCategory(expense.category)),
-                          title: Text(expense.description),
-                          subtitle: Text(
-                            '${_payerSummary(expense, nameOf)} · '
-                            '${DateFormat.yMMMd().format(expense.createdAt.toLocal())}',
-                          ),
-                          additionalInfo: Text(
-                            formatMoney(expense.totalAmount, widget.currency),
-                          ),
-                          trailing: const CupertinoListTileChevron(),
-                          onTap: () => _openDetail(expense, nameOf),
-                        ),
+                    SectionCard(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: AppTheme.space4),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < expenses.length; i++)
+                            Dismissible(
+                              key: Key(expenses[i].id),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(
+                                    right: AppTheme.space20),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.dangerColor(context),
+                                  borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusMedium),
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.delete,
+                                  color: CupertinoColors.white,
+                                ),
+                              ),
+                              confirmDismiss: (_) async {
+                                AppHaptics.light();
+                                await _deleteExpenseOptimistically(
+                                    expenses[i]);
+                                return true;
+                              },
+                              child: _ExpenseRow(
+                                expense: expenses[i],
+                                nameOf: nameOf,
+                                currency: widget.currency,
+                                onTap: () =>
+                                    _openDetail(expenses[i], nameOf),
+                              ),
+                            ),
+                        ],
                       ),
+                    ),
+                    const SizedBox(height: AppTheme.space16),
                   ],
                 );
               },
@@ -291,6 +298,121 @@ class _ExpensesScreenState extends State<ExpensesScreen>
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// _ExpenseRow — redesigned expense list row
+// ─────────────────────────────────────────────────────────────────────────────
+class _ExpenseRow extends StatefulWidget {
+  const _ExpenseRow({
+    required this.expense,
+    required this.nameOf,
+    required this.currency,
+    required this.onTap,
+  });
+
+  final Expense expense;
+  final Map<String, String> nameOf;
+  final String currency;
+  final VoidCallback onTap;
+
+  @override
+  State<_ExpenseRow> createState() => _ExpenseRowState();
+}
+
+class _ExpenseRowState extends State<_ExpenseRow> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = AppTheme.primaryColor(context);
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedOpacity(
+        opacity: _pressed ? 0.70 : 1.0,
+        duration: AppTheme.durationInstant,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.space16,
+            vertical: AppTheme.space12,
+          ),
+          child: Row(
+            children: [
+              // ── Category icon tile ─────────────────────────────────
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.12),
+                  borderRadius:
+                      BorderRadius.circular(AppTheme.radiusSmall),
+                ),
+                child: Icon(
+                  iconForCategory(widget.expense.category),
+                  size: 22,
+                  color: tint,
+                ),
+              ),
+              const SizedBox(width: AppTheme.space12),
+
+              // ── Description + payer ────────────────────────────────
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.expense.description,
+                      style: AppTheme.bodyEmphasized.copyWith(fontSize: 15),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Text(
+                          _payerSummary(widget.expense, widget.nameOf),
+                          style: AppTheme.caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          ' \u00b7 ${DateFormat.MMMd().format(widget.expense.createdAt.toLocal())}',
+                          style: AppTheme.caption2,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(width: AppTheme.space8),
+
+              // ── Amount ─────────────────────────────────────────────
+              Text(
+                formatMoney(widget.expense.totalAmount, widget.currency),
+                style: AppTheme.bodyEmphasized.copyWith(
+                  fontSize: 15,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(width: AppTheme.space4),
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 14,
+                color: AppTheme.textTertiary.resolveFrom(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _ExpenseDetailScreen
+// ─────────────────────────────────────────────────────────────────────────────
 class _ExpenseDetailScreen extends StatefulWidget {
   const _ExpenseDetailScreen({
     required this.expense,
@@ -305,7 +427,8 @@ class _ExpenseDetailScreen extends StatefulWidget {
   final Map<String, String> nameOf;
 
   @override
-  State<_ExpenseDetailScreen> createState() => _ExpenseDetailScreenState();
+  State<_ExpenseDetailScreen> createState() =>
+      _ExpenseDetailScreenState();
 }
 
 class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
@@ -343,7 +466,7 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
         await showCupertinoDialog<void>(
           context: context,
           builder: (context) => CupertinoAlertDialog(
-            title: const Text('Couldn’t delete expense'),
+            title: const Text('Couldn\u2019t delete expense'),
             content: Text('$e'),
             actions: [
               CupertinoDialogAction(
@@ -377,16 +500,22 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
   Widget build(BuildContext context) {
     final expense = widget.expense;
     final nameOf = widget.nameOf;
+    final tint = AppTheme.primaryColor(context);
+
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.scaffoldBackground(context),
       navigationBar: CupertinoNavigationBar(
         middle: Text(expense.description),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
           onPressed: _edit,
-          child: const Text('Edit'),
+          child: Text(
+            'Edit',
+            style: TextStyle(
+              color: tint,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
       ),
       child: SafeArea(
@@ -394,120 +523,355 @@ class _ExpenseDetailScreenState extends State<_ExpenseDetailScreen> {
           physics: const BouncingScrollPhysics(),
           child: Column(
             children: [
-              CupertinoListSection.insetGrouped(
-                header: const Text('EXPENSE'),
-                children: [
-                  CupertinoListTile.notched(
-                    title: const Text('Total'),
-                    additionalInfo: Text(
-                      formatMoney(expense.totalAmount, widget.currency),
-                    ),
-                  ),
-                  if (expense.payments.length <= 1)
-                    CupertinoListTile.notched(
-                      title: const Text('Paid by'),
-                      additionalInfo: Text(
-                        nameOf[expense.payerId] ?? expense.payerId,
-                      ),
-                    )
-                  else
-                    for (final p in expense.payments)
-                      CupertinoListTile.notched(
-                        title: Text(
-                          p == expense.payments.first
-                              ? 'Paid by ${nameOf[p.userId] ?? p.userId}'
-                              : nameOf[p.userId] ?? p.userId,
-                        ),
-                        additionalInfo: Text(
-                          formatMoney(p.amountPaid, widget.currency),
-                        ),
-                      ),
-                  CupertinoListTile.notched(
-                    title: const Text('Split'),
-                    additionalInfo: Text(expense.splitStrategy.label),
-                  ),
-                  CupertinoListTile.notched(
-                    leading: Icon(iconForCategory(expense.category)),
-                    title: const Text('Category'),
-                    additionalInfo: Text(
-                      ExpenseCategoryJson.fromWire(expense.category).label,
-                    ),
-                  ),
-                ],
-              ),
-              if (expense.receiptUrl != null)
-                CupertinoListSection.insetGrouped(
-                  header: const Text('RECEIPT'),
+              const SizedBox(height: AppTheme.space8),
+
+              // ── Gradient amount hero ──────────────────────────────
+              HeroCard(
+                child: Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: CachedNetworkImage(
-                        imageUrl: expense.receiptUrl!,
-                        height: 180,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        placeholder: (context, url) => const SizedBox(
-                          height: 180,
-                          child: Center(child: CupertinoActivityIndicator()),
-                        ),
-                        errorWidget: (context, url, error) => const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('Couldn’t load receipt image.'),
-                        ),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: CupertinoColors.white.withValues(alpha: 0.20),
+                        borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSmall),
+                      ),
+                      child: Icon(
+                        iconForCategory(expense.category),
+                        size: 26,
+                        color: CupertinoColors.white,
+                      ),
+                    ),
+                    const SizedBox(width: AppTheme.space16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatMoney(
+                                expense.totalAmount, widget.currency),
+                            style: const TextStyle(
+                              color: CupertinoColors.white,
+                              fontSize: 30,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.37,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            ExpenseCategoryJson.fromWire(expense.category)
+                                .label,
+                            style: const TextStyle(
+                              color: CupertinoColors.white,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              CupertinoListSection.insetGrouped(
-                children: [
-                  CupertinoListTile.notched(
-                    leading: const Icon(CupertinoIcons.chat_bubble_2),
-                    title: const Text('Comments'),
-                    trailing: const CupertinoListTileChevron(),
-                    onTap: () {
-                      AppHaptics.light();
-                      Navigator.of(context).push(
-                        CupertinoPageRoute<void>(
-                          builder: (_) =>
-                              ExpenseCommentsScreen(expenseId: expense.id),
-                        ),
-                      );
-                    },
-                  ),
-                ],
               ),
-              CupertinoListSection.insetGrouped(
-                header: const Text('SPLIT DETAIL'),
-                children: [
-                  for (final split in expense.splits)
-                    CupertinoListTile.notched(
-                      title: Text(nameOf[split.userId] ?? split.userId),
-                      additionalInfo: Text(
-                        formatMoney(split.calculatedAmountOwed, widget.currency),
+
+              // ── Expense details ───────────────────────────────────
+              SectionCard(
+                header: 'EXPENSE',
+                padding: const EdgeInsets.symmetric(
+                    vertical: AppTheme.space4),
+                child: Column(
+                  children: [
+                    if (expense.payments.length <= 1)
+                      _DetailRow(
+                        icon: CupertinoIcons.person_fill,
+                        label: 'Paid by',
+                        value: nameOf[expense.payerId] ?? expense.payerId,
+                      )
+                    else
+                      for (final p in expense.payments)
+                        _DetailRow(
+                          icon: CupertinoIcons.person_fill,
+                          label: p == expense.payments.first
+                              ? 'Paid by ${nameOf[p.userId] ?? p.userId}'
+                              : nameOf[p.userId] ?? p.userId,
+                          value:
+                              formatMoney(p.amountPaid, widget.currency),
+                        ),
+                    const CupertinoSeparator(indent: 48),
+                    _DetailRow(
+                      icon: CupertinoIcons.square_split_2x1,
+                      label: 'Split',
+                      value: expense.splitStrategy.label,
+                    ),
+                    const CupertinoSeparator(indent: 48),
+                    _DetailRow(
+                      icon: iconForCategory(expense.category),
+                      label: 'Category',
+                      value: ExpenseCategoryJson.fromWire(expense.category)
+                          .label,
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── Receipt ───────────────────────────────────────────
+              if (expense.receiptUrl != null)
+                SectionCard(
+                  header: 'RECEIPT',
+                  child: ClipRRect(
+                    borderRadius:
+                        BorderRadius.circular(AppTheme.radiusMedium),
+                    child: CachedNetworkImage(
+                      imageUrl: expense.receiptUrl!,
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      fadeInDuration: AppTheme.durationFast,
+                      placeholder: (context, url) => const SizedBox(
+                        height: 180,
+                        child: Center(
+                            child: CupertinoActivityIndicator()),
+                      ),
+                      errorWidget: (context, url, error) => const Padding(
+                        padding: EdgeInsets.all(AppTheme.space16),
+                        child: Text('Couldn\u2019t load receipt image.'),
                       ),
                     ),
-                ],
+                  ),
+                ),
+
+              // ── Comments ──────────────────────────────────────────
+              SectionCard(
+                padding: const EdgeInsets.symmetric(
+                    vertical: AppTheme.space4),
+                child: CupertinoButton(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTheme.space16,
+                    vertical: AppTheme.space12,
+                  ),
+                  onPressed: () {
+                    AppHaptics.light();
+                    Navigator.of(context).push(
+                      CupertinoPageRoute<void>(
+                        builder: (_) => ExpenseCommentsScreen(
+                            expenseId: expense.id),
+                      ),
+                    );
+                  },
+                  child: SizedBox(
+                    height: AppTheme.minTapTarget,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: tint.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(
+                                AppTheme.radiusXSmall),
+                          ),
+                          child: Icon(
+                            CupertinoIcons.chat_bubble_2_fill,
+                            size: 15,
+                            color: tint,
+                          ),
+                        ),
+                        const SizedBox(width: AppTheme.space12),
+                        const Expanded(
+                          child: Text('Comments',
+                              style: AppTheme.body),
+                        ),
+                        Icon(
+                          CupertinoIcons.chevron_right,
+                          size: 14,
+                          color: AppTheme.textTertiary.resolveFrom(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              CupertinoListSection.insetGrouped(
-                children: [
-                  CupertinoListTile.notched(
-                    title: _deleting
-                        ? const Center(child: CupertinoActivityIndicator())
-                        : Text(
-                            'Delete Expense',
-                            style: TextStyle(
-                              color: CupertinoColors.systemRed.resolveFrom(
-                                context,
-                              ),
+
+              // ── Split detail ──────────────────────────────────────
+              SectionCard(
+                header: 'SPLIT DETAIL',
+                padding: const EdgeInsets.symmetric(
+                    vertical: AppTheme.space4),
+                child: Column(
+                  children: [
+                    for (var i = 0;
+                        i < expense.splits.length;
+                        i++) ...[
+                      _SplitDetailRow(
+                        name: nameOf[expense.splits[i].userId] ??
+                            expense.splits[i].userId,
+                        amount: formatMoney(
+                          expense.splits[i].calculatedAmountOwed,
+                          widget.currency,
+                        ),
+                      ),
+                      if (i < expense.splits.length - 1)
+                        const CupertinoSeparator(indent: 52),
+                    ],
+                  ],
+                ),
+              ),
+
+              // ── Delete ────────────────────────────────────────────
+              SectionCard(
+                padding: const EdgeInsets.symmetric(
+                    vertical: AppTheme.space4),
+                child: CupertinoButton(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTheme.space16,
+                    vertical: AppTheme.space12,
+                  ),
+                  onPressed: _deleting ? null : _confirmDelete,
+                  child: SizedBox(
+                    height: AppTheme.minTapTarget,
+                    child: Row(
+                      children: [
+                        if (_deleting)
+                          const Expanded(
+                            child: Center(
+                                child: CupertinoActivityIndicator()),
+                          )
+                        else ...[
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: AppTheme.dangerColor(context)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusXSmall),
+                            ),
+                            child: Icon(
+                              CupertinoIcons.delete,
+                              size: 15,
+                              color: AppTheme.dangerColor(context),
                             ),
                           ),
-                    onTap: _deleting ? null : _confirmDelete,
+                          const SizedBox(width: AppTheme.space12),
+                          Text(
+                            'Delete Expense',
+                            style: TextStyle(
+                              color: AppTheme.dangerColor(context),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
+
+              const SizedBox(height: AppTheme.space24),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _DetailRow — info row in expense detail
+// ─────────────────────────────────────────────────────────────────────────────
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space12,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: AppTheme.primaryColor(context).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(AppTheme.radiusXSmall),
+            ),
+            child: Icon(icon, size: 15,
+                color: AppTheme.primaryColor(context)),
+          ),
+          const SizedBox(width: AppTheme.space12),
+          Expanded(child: Text(label, style: AppTheme.body)),
+          Flexible(
+            child: Text(
+              value,
+              style: AppTheme.bodyEmphasized.copyWith(fontSize: 15),
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _SplitDetailRow — per-person split row
+// ─────────────────────────────────────────────────────────────────────────────
+class _SplitDetailRow extends StatelessWidget {
+  const _SplitDetailRow({
+    required this.name,
+    required this.amount,
+  });
+
+  final String name;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = AppTheme.primaryColor(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space12,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              name.isNotEmpty ? name[0].toUpperCase() : '?',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: tint,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppTheme.space12),
+          Expanded(child: Text(name, style: AppTheme.body)),
+          Text(
+            amount,
+            style: AppTheme.bodyEmphasized.copyWith(fontSize: 15),
+          ),
+        ],
       ),
     );
   }

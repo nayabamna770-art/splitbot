@@ -4,18 +4,18 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/balances_service.dart';
 import '../services/friends_service.dart';
 import '../services/groups_service.dart';
 import '../services/user_service.dart';
+import '../widgets/ui_helpers.dart';
 import '../widgets/widgets.dart';
 import 'group_dashboard_screen.dart';
 
-/// Friends (PRD scope extension, 2026-07-14 — owner wants a Splitwise-style
-/// friend-request system instead of open/UUID-based group joining): your
-/// accepted friends, incoming requests to accept/decline, outgoing requests
-/// you can cancel, and a search sheet to send new requests by email/phone.
+/// Friends screen — redesigned with polished friend rows, balance chips,
+/// and a vibrant friend-request section.
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
 
@@ -41,9 +41,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
     _load();
   }
 
-  // Keeps the last-loaded lists visible during a refresh instead of
-  // blanking the screen behind a second spinner on top of
-  // CupertinoSliverRefreshControl's own one (see groups_screen.dart).
   Future<void> _load() async {
     if (_data == null && mounted) setState(() => _loading = true);
     try {
@@ -74,9 +71,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (myId != null) {
       try {
         balances = (await BalancesService.getFriendBalances(myId)).balances;
-      } catch (_) {
-        // Balances are supplementary — friend list still renders without them.
-      }
+      } catch (_) {}
     }
     return (results.$1, results.$2, results.$3, balances);
   }
@@ -153,9 +148,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.scaffoldBackground(context),
       child: CustomScrollView(
         slivers: [
           CupertinoSliverNavigationBar(
@@ -163,7 +156,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
             trailing: CupertinoButton(
               padding: EdgeInsets.zero,
               onPressed: _openAddFriend,
-              child: const Icon(CupertinoIcons.person_add_solid),
+              child: Semantics(
+                label: 'Add friend',
+                button: true,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor(context).withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    CupertinoIcons.person_badge_plus,
+                    color: AppTheme.primaryColor(context),
+                    size: 18,
+                  ),
+                ),
+              ),
             ),
           ),
           CupertinoSliverRefreshControl(
@@ -177,28 +186,41 @@ class _FriendsScreenState extends State<FriendsScreen> {
               builder: (context) {
                 if (_loading && _data == null) {
                   return const Padding(
-                    padding: EdgeInsets.only(top: 60),
-                    child: Center(child: CupertinoActivityIndicator()),
-                  );
-                }
-                if (_error != null && _data == null) {
-                  return Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.only(top: 80),
                     child: Center(
-                      child: Text('Couldn’t load friends: $_error'),
+                      child: CupertinoActivityIndicator(radius: 14),
                     ),
                   );
                 }
-                final (allFriends, allIncoming, allOutgoing, balances) = _data!;
-                final friends = allFriends.where((r) => !_pendingDeletions.contains(r.id)).toList();
-                final incoming = allIncoming.where((r) => !_pendingDeletions.contains(r.id)).toList();
-                final outgoing = allOutgoing.where((r) => !_pendingDeletions.contains(r.id)).toList();
+                if (_error != null && _data == null) {
+                  return EmptyState(
+                    icon: CupertinoIcons.exclamationmark_triangle,
+                    title: 'Couldn\u2019t load friends',
+                    message: 'Check your connection and try again.',
+                    actionLabel: 'Retry',
+                    onAction: _load,
+                  );
+                }
+                final (allFriends, allIncoming, allOutgoing, balances) =
+                    _data!;
+                final friends = allFriends
+                    .where((r) => !_pendingDeletions.contains(r.id))
+                    .toList();
+                final incoming = allIncoming
+                    .where((r) => !_pendingDeletions.contains(r.id))
+                    .toList();
+                final outgoing = allOutgoing
+                    .where((r) => !_pendingDeletions.contains(r.id))
+                    .toList();
 
-                if (friends.isEmpty && incoming.isEmpty && outgoing.isEmpty) {
+                if (friends.isEmpty &&
+                    incoming.isEmpty &&
+                    outgoing.isEmpty) {
                   return EmptyState(
                     icon: CupertinoIcons.person_2,
+                    title: 'No friends yet',
                     message:
-                        'No friends yet.\nSearch by email or phone to send a request.',
+                        'Search by email or phone to send a request.',
                     actionLabel: 'Add Friend',
                     onAction: _openAddFriend,
                   );
@@ -206,99 +228,103 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
                 return Column(
                   children: [
+                    const SizedBox(height: AppTheme.space8),
+
+                    // ── Incoming requests ─────────────────────────────────
                     if (incoming.isNotEmpty)
-                      CupertinoListSection.insetGrouped(
-                        header: const Text('REQUESTS'),
-                        children: [
-                          for (final r in incoming)
-                            CupertinoListTile.notched(
-                              leading: UserAvatar(url: r.otherUser.avatarUrl),
-                              title: Text(r.otherUser.displayName),
-                              subtitle: Text(r.otherUser.email ?? ''),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CupertinoButton(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    onPressed: () => _respond(r, true),
-                                    child: const Text('Accept'),
-                                  ),
-                                  CupertinoButton(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    onPressed: () => _respond(r, false),
-                                    child: Text(
-                                      'Decline',
-                                      style: TextStyle(
-                                        color: CupertinoColors.systemRed
-                                            .resolveFrom(context),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                      SectionCard(
+                        header: 'REQUESTS',
+                        padding: const EdgeInsets.symmetric(
+                            vertical: AppTheme.space4),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < incoming.length; i++) ...[
+                              _FriendRequestRow(
+                                request: incoming[i],
+                                onAccept: () => _respond(incoming[i], true),
+                                onDecline: () =>
+                                    _respond(incoming[i], false),
                               ),
-                            ),
-                        ],
+                              if (i < incoming.length - 1)
+                                const CupertinoSeparator(indent: 52),
+                            ],
+                          ],
+                        ),
                       ),
+
+                    // ── Outgoing requests ─────────────────────────────────
                     if (outgoing.isNotEmpty)
-                      CupertinoListSection.insetGrouped(
-                        header: const Text('SENT'),
-                        children: [
-                          for (final r in outgoing)
-                            CupertinoListTile.notched(
-                              leading: UserAvatar(url: r.otherUser.avatarUrl),
-                              title: Text(r.otherUser.displayName),
-                              subtitle: const Text('Pending'),
-                              trailing: CupertinoButton(
-                                padding: EdgeInsets.zero,
-                                onPressed: haptic(() => _removeOrCancel(r)),
-                                child: const Text('Cancel'),
+                      SectionCard(
+                        header: 'SENT',
+                        padding: const EdgeInsets.symmetric(
+                            vertical: AppTheme.space4),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < outgoing.length; i++) ...[
+                              _OutgoingRequestRow(
+                                request: outgoing[i],
+                                onCancel: () =>
+                                    _removeOrCancel(outgoing[i]),
                               ),
-                            ),
-                        ],
+                              if (i < outgoing.length - 1)
+                                const CupertinoSeparator(indent: 52),
+                            ],
+                          ],
+                        ),
                       ),
+
+                    // ── Friends list ──────────────────────────────────────
                     if (friends.isNotEmpty)
-                      CupertinoListSection.insetGrouped(
-                        header: const Text('FRIENDS'),
-                        children: [
-                          for (final r in friends)
-                            Dismissible(
-                              key: Key(r.id),
-                              direction: DismissDirection.endToStart,
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 20),
-                                color: CupertinoColors.destructiveRed,
-                                child: const Icon(
-                                  CupertinoIcons.delete,
-                                  color: CupertinoColors.white,
-                                ),
-                              ),
-                              confirmDismiss: (_) async {
-                                AppHaptics.light();
-                                await _removeOrCancelOptimistically(r);
-                                return true;
-                              },
-                              child: GestureDetector(
-                                onLongPress: () => _confirmRemove(r),
-                                child: CupertinoListTile.notched(
-                                  leading: UserAvatar(url: r.otherUser.avatarUrl),
-                                  title: Text(r.otherUser.displayName),
-                                  subtitle: Text(r.otherUser.email ?? ''),
-                                  additionalInfo: _balanceLabel(
-                                    context,
-                                    balances[r.otherUser.id],
+                      SectionCard(
+                        header: 'FRIENDS',
+                        padding: const EdgeInsets.symmetric(
+                            vertical: AppTheme.space4),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < friends.length; i++)
+                              Dismissible(
+                                key: Key(friends[i].id),
+                                direction: DismissDirection.endToStart,
+                                background: Container(
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.only(
+                                    right: AppTheme.space20,
                                   ),
-                                  trailing: const CupertinoListTileChevron(),
-                                  onTap: () => _openFriend(r.otherUser),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.dangerColor(context),
+                                    borderRadius: BorderRadius.circular(
+                                        AppTheme.radiusMedium),
+                                  ),
+                                  child: const Icon(
+                                    CupertinoIcons.delete,
+                                    color: CupertinoColors.white,
+                                  ),
+                                ),
+                                confirmDismiss: (_) async {
+                                  AppHaptics.light();
+                                  await _removeOrCancelOptimistically(
+                                      friends[i]);
+                                  return true;
+                                },
+                                child: GestureDetector(
+                                  onLongPress: () =>
+                                      _confirmRemove(friends[i]),
+                                  child: _FriendRow(
+                                    request: friends[i],
+                                    balanceLabel: _balanceLabel(
+                                      context,
+                                      balances[friends[i].otherUser.id],
+                                    ),
+                                    onTap: () =>
+                                        _openFriend(friends[i].otherUser),
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
+
+                    const SizedBox(height: AppTheme.space8),
                   ],
                 );
               },
@@ -311,15 +337,31 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   Widget _balanceLabel(BuildContext context, Decimal? amount) {
     if (amount == null || amount == Decimal.zero) {
-      return Text(
-        'settled up',
-        style: TextStyle(
-          fontSize: 13,
-          color: CupertinoColors.tertiaryLabel.resolveFrom(context),
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.space8,
+          vertical: 3,
+        ),
+        decoration: BoxDecoration(
+          color: AppTheme.textTertiary
+              .resolveFrom(context)
+              .withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+        ),
+        child: Text(
+          'Settled',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textTertiary.resolveFrom(context),
+          ),
         ),
       );
     }
     final owesYou = amount > Decimal.zero;
+    final tint = owesYou
+        ? AppTheme.successColor(context)
+        : AppTheme.dangerColor(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
@@ -328,16 +370,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
           owesYou ? 'owes you' : 'you owe',
           style: TextStyle(
             fontSize: 11,
-            color: CupertinoColors.tertiaryLabel.resolveFrom(context),
+            color: AppTheme.textTertiary.resolveFrom(context),
           ),
         ),
         Text(
           amount.abs().toStringAsFixed(2),
           style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: owesYou
-                ? CupertinoColors.systemGreen.resolveFrom(context)
-                : CupertinoColors.systemRed.resolveFrom(context),
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            color: tint,
           ),
         ),
       ],
@@ -354,7 +395,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     try {
       final group = await GroupsService.getOrCreateDirectGroup(friend.id);
       if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop(); // dismiss the spinner
+      Navigator.of(context, rootNavigator: true).pop();
       Navigator.of(context).push(
         CupertinoPageRoute<void>(
           builder: (_) => GroupDashboardScreen(
@@ -367,7 +408,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop(); // dismiss the spinner
+      Navigator.of(context, rootNavigator: true).pop();
       _showError(context, e);
     }
   }
@@ -379,7 +420,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       builder: (context) => CupertinoActionSheet(
         title: Text('Remove ${r.otherUser.displayName} as a friend?'),
         message: const Text(
-          'They’ll be removed from any groups you both share the next time membership changes — existing shared groups are unaffected.',
+          'They\u2019ll be removed from any groups you both share the next time membership changes.',
         ),
         actions: [
           CupertinoActionSheetAction(
@@ -401,6 +442,246 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// _FriendRequestRow — incoming request with Accept / Decline
+// ─────────────────────────────────────────────────────────────────────────────
+class _FriendRequestRow extends StatelessWidget {
+  const _FriendRequestRow({
+    required this.request,
+    required this.onAccept,
+    required this.onDecline,
+  });
+
+  final FriendRequest request;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = AppTheme.primaryColor(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space10,
+      ),
+      child: Row(
+        children: [
+          UserAvatar(
+            url: request.otherUser.avatarUrl,
+            name: request.otherUser.displayName,
+            size: 40,
+          ),
+          const SizedBox(width: AppTheme.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(request.otherUser.displayName,
+                    style: AppTheme.bodyEmphasized),
+                Text(
+                  request.otherUser.email ?? '',
+                  style: AppTheme.caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          // Decline button
+          GestureDetector(
+            onTap: onDecline,
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: AppTheme.dangerColor(context).withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                CupertinoIcons.xmark,
+                size: 15,
+                color: AppTheme.dangerColor(context),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppTheme.space8),
+          // Accept button
+          GestureDetector(
+            onTap: onAccept,
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                gradient: AppTheme.primaryGradient(context),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: tint.withValues(alpha: 0.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                CupertinoIcons.checkmark,
+                size: 15,
+                color: CupertinoColors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+extension _Sp10 on AppTheme {
+  static const double space10 = 10;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _OutgoingRequestRow — sent request with Cancel
+// ─────────────────────────────────────────────────────────────────────────────
+class _OutgoingRequestRow extends StatelessWidget {
+  const _OutgoingRequestRow({
+    required this.request,
+    required this.onCancel,
+  });
+
+  final FriendRequest request;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space10,
+      ),
+      child: SizedBox(
+        height: AppTheme.minTapTarget,
+        child: Row(
+          children: [
+            UserAvatar(
+              url: request.otherUser.avatarUrl,
+              name: request.otherUser.displayName,
+              size: 40,
+            ),
+            const SizedBox(width: AppTheme.space12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(request.otherUser.displayName,
+                      style: AppTheme.bodyEmphasized),
+                  Container(
+                    margin: const EdgeInsets.only(top: 3),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.warning
+                          .resolveFrom(context)
+                          .withValues(alpha: 0.14),
+                      borderRadius:
+                          BorderRadius.circular(AppTheme.radiusPill),
+                    ),
+                    child: Text(
+                      'Pending',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.warning.resolveFrom(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: haptic(onCancel),
+              child: Text(
+                'Cancel',
+                style: TextStyle(
+                  color: AppTheme.dangerColor(context),
+                  fontWeight: FontWeight.w500,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _FriendRow — friend list row with balance chip
+// ─────────────────────────────────────────────────────────────────────────────
+class _FriendRow extends StatelessWidget {
+  const _FriendRow({
+    required this.request,
+    required this.balanceLabel,
+    required this.onTap,
+  });
+
+  final FriendRequest request;
+  final Widget balanceLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space10,
+      ),
+      onPressed: onTap,
+      child: SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            UserAvatar(
+              url: request.otherUser.avatarUrl,
+              name: request.otherUser.displayName,
+              size: 42,
+            ),
+            const SizedBox(width: AppTheme.space12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(request.otherUser.displayName,
+                      style: AppTheme.bodyEmphasized),
+                  Text(
+                    request.otherUser.email ?? '',
+                    style: AppTheme.caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            balanceLabel,
+            const SizedBox(width: AppTheme.space8),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 14,
+              color: AppTheme.textTertiary.resolveFrom(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _AddFriendScreen
+// ─────────────────────────────────────────────────────────────────────────────
 class _AddFriendScreen extends StatefulWidget {
   const _AddFriendScreen();
 
@@ -435,7 +716,7 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
         await showCupertinoDialog<void>(
           context: context,
           builder: (context) => CupertinoAlertDialog(
-            title: const Text('Couldn’t send request'),
+            title: const Text('Couldn\u2019t send request'),
             content: Text('$e'),
             actions: [
               CupertinoDialogAction(
@@ -453,9 +734,7 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.scaffoldBackground(context),
       navigationBar: CupertinoNavigationBar(
         middle: const Text('Add Friend'),
         leading: CupertinoButton(
@@ -470,14 +749,20 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
           onPressed: haptic(
             () => Navigator.of(context).pop(_sentTo.isNotEmpty),
           ),
-          child: const Text('Done'),
+          child: Text(
+            'Done',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: AppTheme.primaryColor(context),
+            ),
+          ),
         ),
       ),
       child: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppTheme.space16),
               child: CupertinoSearchTextField(
                 controller: _controller,
                 placeholder: 'Search by email or phone',
@@ -488,50 +773,145 @@ class _AddFriendScreenState extends State<_AddFriendScreen> {
             ),
             Expanded(
               child: _results == null
-                  ? EmptyState(
+                  ? const EmptyState(
                       icon: CupertinoIcons.search,
-                      message: 'Type an email or phone number to find someone.',
+                      message:
+                          'Type an email or phone number to find someone.',
                     )
                   : FutureBuilder<List<AppUser>>(
                       future: _results,
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
+                        if (snapshot.connectionState !=
+                            ConnectionState.done) {
                           return const Center(
                             child: CupertinoActivityIndicator(),
                           );
                         }
                         final results = snapshot.data ?? [];
                         if (results.isEmpty) {
-                          return EmptyState(
+                          return const EmptyState(
                             icon: CupertinoIcons.person_badge_minus,
                             message: 'No matches.',
                           );
                         }
                         return ListView(
                           children: [
-                            CupertinoListSection.insetGrouped(
-                              children: [
-                                for (final u in results)
-                                  CupertinoListTile.notched(
-                                    title: Text(u.displayName),
-                                    subtitle: Text(
-                                      u.email ?? u.whatsappPhone ?? '',
+                            SectionCard(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppTheme.space4,
+                              ),
+                              child: Column(
+                                children: [
+                                  for (var i = 0;
+                                      i < results.length;
+                                      i++) ...[
+                                    _SearchResultRow(
+                                      user: results[i],
+                                      sent: _sentTo.contains(
+                                          results[i].id),
+                                      onAdd: () => _send(results[i]),
                                     ),
-                                    trailing: _sentTo.contains(u.id)
-                                        ? const Text('Sent')
-                                        : CupertinoButton(
-                                            padding: EdgeInsets.zero,
-                                            onPressed: () => _send(u),
-                                            child: const Text('Add'),
-                                          ),
-                                  ),
-                              ],
+                                    if (i < results.length - 1)
+                                      const CupertinoSeparator(indent: 52),
+                                  ],
+                                ],
+                              ),
                             ),
                           ],
                         );
                       },
                     ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchResultRow extends StatelessWidget {
+  const _SearchResultRow({
+    required this.user,
+    required this.sent,
+    required this.onAdd,
+  });
+
+  final AppUser user;
+  final bool sent;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = AppTheme.primaryColor(context);
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space10,
+      ),
+      onPressed: sent ? null : onAdd,
+      child: SizedBox(
+        height: AppTheme.minTapTarget,
+        child: Row(
+          children: [
+            UserAvatar(
+              url: user.avatarUrl,
+              name: user.displayName,
+              size: 40,
+            ),
+            const SizedBox(width: AppTheme.space12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(user.displayName, style: AppTheme.bodyEmphasized),
+                  Text(
+                    user.email ?? user.whatsappPhone ?? '',
+                    style: AppTheme.caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            if (sent)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    CupertinoIcons.checkmark_circle_fill,
+                    size: 18,
+                    color: AppTheme.successColor(context),
+                  ),
+                  const SizedBox(width: AppTheme.space4),
+                  Text(
+                    'Sent',
+                    style: TextStyle(
+                      color: AppTheme.successColor(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.space12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                ),
+                child: Text(
+                  'Add',
+                  style: TextStyle(
+                    color: tint,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

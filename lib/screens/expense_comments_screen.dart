@@ -2,12 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
 
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/comments_service.dart';
 import '../services/user_service.dart';
 import '../widgets/widgets.dart';
 
-/// Comment thread on a single expense (Splitwise's "add a comment" feature).
 class ExpenseCommentsScreen extends StatefulWidget {
   const ExpenseCommentsScreen({super.key, required this.expenseId});
 
@@ -58,7 +58,7 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
         await showCupertinoDialog<void>(
           context: context,
           builder: (context) => CupertinoAlertDialog(
-            title: const Text('Couldn’t post comment'),
+            title: const Text('Couldn\u2019t post comment'),
             content: Text('$e'),
             actions: [
               CupertinoDialogAction(
@@ -85,7 +85,7 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
       await showCupertinoDialog<void>(
         context: context,
         builder: (context) => CupertinoAlertDialog(
-          title: const Text('Couldn’t delete comment'),
+          title: const Text('Couldn\u2019t delete comment'),
           content: Text('$e'),
           actions: [
             CupertinoDialogAction(
@@ -102,9 +102,7 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.screenBackground.resolveFrom(context),
       navigationBar: const CupertinoNavigationBar(middle: Text('Comments')),
       child: SafeArea(
         child: Column(
@@ -117,20 +115,27 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
                     return const Center(child: CupertinoActivityIndicator());
                   }
                   if (snapshot.hasError) {
-                    return Center(
-                      child: Text('Couldn’t load comments: ${snapshot.error}'),
+                    return EmptyState(
+                      icon: CupertinoIcons.exclamationmark_triangle,
+                      title: 'Couldn\u2019t load comments',
+                      message: 'Check your connection and try again.',
+                      actionLabel: 'Retry',
+                      onAction: _load,
                     );
                   }
                   final (comments, myId) = snapshot.data!;
                   if (comments.isEmpty) {
-                    return EmptyState(
+                    return const EmptyState(
                       icon: CupertinoIcons.chat_bubble_2,
-                      message:
-                          'No comments yet.\nBe the first to say something.',
+                      title: 'No comments yet',
+                      message: 'Be the first to say something.',
                     );
                   }
                   return ListView(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppTheme.space8,
+                      horizontal: AppTheme.space12,
+                    ),
                     children: [
                       for (final c in comments)
                         _CommentTile(
@@ -147,28 +152,42 @@ class _ExpenseCommentsScreenState extends State<ExpenseCommentsScreen> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                  horizontal: AppTheme.space12,
+                  vertical: AppTheme.space8,
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      child: CupertinoTextField(
-                        controller: _bodyController,
-                        placeholder: 'Add a comment…',
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _send(),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        decoration: BoxDecoration(
+                          color: AppTheme.cardBackground.resolveFrom(context),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                        ),
+                        child: CupertinoTextField(
+                          controller: _bodyController,
+                          placeholder: 'Add a comment\u2026',
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          decoration: const BoxDecoration(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTheme.space16,
+                            vertical: AppTheme.space8,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppTheme.space8),
                     _sending
                         ? const CupertinoActivityIndicator()
                         : CupertinoButton(
                             padding: EdgeInsets.zero,
                             onPressed: _send,
-                            child: const Icon(
+                            child: Icon(
                               CupertinoIcons.arrow_up_circle_fill,
-                              size: 30,
+                              size: 32,
+                              color: AppTheme.primary.resolveFrom(context),
                             ),
                           ),
                   ],
@@ -195,43 +214,68 @@ class _CommentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bubbleColor = isMine
+        ? AppTheme.primary.resolveFrom(context)
+        : AppTheme.cardBackground.resolveFrom(context);
+    final textColor = isMine ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context);
+
     return GestureDetector(
       onLongPress: isMine ? onDelete : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: AppTheme.space4),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment:
+              isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        comment.author.displayName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        DateFormat.MMMd().add_jm().format(
-                          comment.createdAt.toLocal(),
-                        ),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: CupertinoColors.tertiaryLabel.resolveFrom(
-                            context,
+            Flexible(
+              child: Container(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.of(context).size.width * 0.75,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.space16,
+                  vertical: AppTheme.space12,
+                ),
+                decoration: BoxDecoration(
+                  color: bubbleColor,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(AppTheme.radiusLarge),
+                    topRight: const Radius.circular(AppTheme.radiusLarge),
+                    bottomLeft: Radius.circular(isMine ? AppTheme.radiusLarge : AppTheme.radiusSmall),
+                    bottomRight: Radius.circular(isMine ? AppTheme.radiusSmall : AppTheme.radiusLarge),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!isMine)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppTheme.space4),
+                        child: Text(
+                          comment.author.displayName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            color: AppTheme.primary.resolveFrom(context),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(comment.body),
-                ],
+                    Text(
+                      comment.body,
+                      style: TextStyle(color: textColor, fontSize: 15, height: 1.3),
+                    ),
+                    const SizedBox(height: AppTheme.space4),
+                    Text(
+                      DateFormat.MMMd().add_jm().format(comment.createdAt.toLocal()),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: isMine
+                            ? CupertinoColors.white.withValues(alpha: 0.7)
+                            : AppTheme.textTertiary.resolveFrom(context),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

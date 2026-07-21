@@ -1,12 +1,14 @@
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 
+import '../core/theme.dart';
+
 class SpringDisclosurePanel extends StatelessWidget {
   const SpringDisclosurePanel({
     super.key,
     required this.isExpanded,
     required this.child,
-    this.duration = const Duration(milliseconds: 400),
+    this.duration = AppTheme.durationSlow,
   });
 
   final bool isExpanded;
@@ -19,9 +21,14 @@ class SpringDisclosurePanel extends StatelessWidget {
       duration: duration,
       curve: const CupertinoSpringCurve(),
       alignment: Alignment.topCenter,
-      child: isExpanded
-          ? child
-          : const SizedBox(width: double.infinity, height: 0),
+      child: AnimatedOpacity(
+        duration: duration,
+        curve: isExpanded ? AppTheme.curveEnter : AppTheme.curveExit,
+        opacity: isExpanded ? 1.0 : 0.0,
+        child: isExpanded
+            ? child
+            : const SizedBox(width: double.infinity, height: 0),
+      ),
     );
   }
 }

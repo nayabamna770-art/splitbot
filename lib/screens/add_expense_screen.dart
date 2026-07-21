@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/category_icons.dart';
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/expenses_service.dart';
 import '../services/groups_service.dart';
@@ -13,12 +14,6 @@ import '../services/receipt_service.dart';
 import '../services/user_service.dart';
 import '../widgets/widgets.dart';
 
-/// Add / edit expense (PRD FR-1..FR-3, FR-16): amount, description, payer,
-/// participants, and split strategy. Supports all five strategies — EQUAL,
-/// EXACT, PERCENT, SHARES, ADJUSTMENT — with the same validation rules as
-/// the backend split engine (ARCHITECTURE.md §4); the backend is the source
-/// of truth (it recomputes and rejects on mismatch), this UI just tries to
-/// catch mistakes before the round-trip.
 class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({
     super.key,
@@ -29,8 +24,6 @@ class AddExpenseScreen extends StatefulWidget {
 
   final String groupId;
   final String currency;
-
-  /// Non-null when editing an existing expense.
   final String? expenseId;
 
   @override
@@ -99,10 +92,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           }
         }
         for (final split in expense.splits) {
-          // ADJUSTMENT's per-person value isn't recoverable from the
-          // response alone (it's folded into calculated_amount_owed along
-          // with the base share) — left blank; the backend still validates
-          // on save regardless of what the user retypes here.
           final prefill = switch (strategy) {
             SplitStrategy.exact => split.calculatedAmountOwed.toString(),
             SplitStrategy.percent || SplitStrategy.shares =>
@@ -286,9 +275,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.screenBackground.resolveFrom(context),
       navigationBar: CupertinoNavigationBar(
         middle: Text(widget.expenseId == null ? 'Add Expense' : 'Edit Expense'),
         leading: CupertinoButton(
@@ -301,14 +288,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             : CupertinoButton(
                 padding: EdgeInsets.zero,
                 onPressed: haptic(_submit),
-                child: const Text('Save'),
+                child: const Text(
+                  'Save',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
       ),
       child: _loading
           ? const Center(child: CupertinoActivityIndicator())
           : SafeArea(
               child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
+                padding: const EdgeInsets.only(bottom: AppTheme.space24),
                 children: [
                   ErrorBanner(message: _error),
                   CupertinoListSection.insetGrouped(
@@ -316,11 +306,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                       CupertinoTextFormFieldRow(
                         controller: _descriptionController,
                         placeholder: 'Description',
+                        style: AppTheme.body,
                       ),
                       CupertinoTextFormFieldRow(
                         controller: _totalController,
-                        prefix: Text(widget.currency),
+                        prefix: Text(widget.currency, style: AppTheme.caption),
                         placeholder: 'Total amount',
+                        style: AppTheme.bodyEmphasized.copyWith(fontSize: 22),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
@@ -330,18 +322,25 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   CupertinoListSection.insetGrouped(
                     children: [
                       CupertinoListTile.notched(
-                        leading: Icon(iconForCategory(_category.wireValue)),
-                        title: const Text('Category'),
-                        additionalInfo: Text(_category.label),
+                        leading: Icon(
+                          iconForCategory(_category.wireValue),
+                          color: AppTheme.primary.resolveFrom(context),
+                        ),
+                        title: Text('Category', style: AppTheme.body),
+                        additionalInfo: Text(_category.label, style: AppTheme.caption),
                         trailing: const CupertinoListTileChevron(),
                         onTap: _pickCategory,
                       ),
                       CupertinoListTile.notched(
-                        leading: const Icon(CupertinoIcons.camera),
+                        leading: Icon(
+                          CupertinoIcons.camera,
+                          color: AppTheme.primary.resolveFrom(context),
+                        ),
                         title: Text(
                           _receiptUrl == null
                               ? 'Add Receipt Photo'
                               : 'Receipt Attached',
+                          style: AppTheme.body,
                         ),
                         trailing: _uploadingReceipt
                             ? const CupertinoActivityIndicator()
@@ -353,8 +352,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                                 child: Text(
                                   'Remove',
                                   style: TextStyle(
-                                    color: CupertinoColors.systemRed
-                                        .resolveFrom(context),
+                                    color: AppTheme.danger.resolveFrom(context),
                                   ),
                                 ),
                               )
@@ -364,9 +362,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     ],
                   ),
                   CupertinoListSection.insetGrouped(
-                    header: const Text('PAID BY'),
+                    header: Text('PAID BY', style: AppTheme.headline),
                     footer: _multiplePayers
-                        ? Text(_paidByFooter())
+                        ? Text(_paidByFooter(), style: AppTheme.caption)
                         : null,
                     children: [
                       SpringDisclosurePanel(
@@ -385,11 +383,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                           children: [
                             for (final m in _members)
                               CupertinoListTile.notched(
-                                title: Text(m.displayName),
+                                title: Text(m.displayName, style: AppTheme.body),
                                 trailing: _payerId == m.id
-                                    ? const Icon(
-                                        CupertinoIcons.check_mark,
-                                        color: CupertinoColors.activeBlue,
+                                    ? Icon(
+                                        CupertinoIcons.check_mark_circled_solid,
+                                        color: AppTheme.primary.resolveFrom(context),
                                       )
                                     : null,
                                 onTap: () => setState(() {
@@ -405,7 +403,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                           _multiplePayers
                               ? 'One person paid'
                               : 'Split payment between people',
-                          style: const TextStyle(color: CupertinoColors.activeBlue),
+                          style: TextStyle(
+                            color: AppTheme.primary.resolveFrom(context),
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                         onTap: () => setState(() {
                           AppHaptics.selection();
@@ -415,12 +416,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     ],
                   ),
                   CupertinoListSection.insetGrouped(
-                    header: const Text('SPLIT STRATEGY'),
+                    header: Text('SPLIT STRATEGY', style: AppTheme.headline),
                     children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
+                          horizontal: AppTheme.space12,
+                          vertical: AppTheme.space12,
                         ),
                         child: CupertinoSlidingSegmentedControl<SplitStrategy>(
                           groupValue: _strategy,
@@ -452,8 +453,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     ],
                   ),
                   CupertinoListSection.insetGrouped(
-                    header: const Text('PARTICIPANTS'),
-                    footer: Text(_footerFor(_strategy)),
+                    header: Text('PARTICIPANTS', style: AppTheme.headline),
+                    footer: Text(_footerFor(_strategy), style: AppTheme.caption),
                     children: [
                       for (final m in _members) _participantRow(context, m),
                     ],
@@ -475,7 +476,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           for (final c in ExpenseCategory.values)
             CupertinoListTile.notched(
               leading: Icon(iconForCategory(c.wireValue), size: 18),
-              title: Text(c.label),
+              title: Text(c.label, style: AppTheme.body),
               onTap: () => Navigator.of(context).pop(c),
             ),
         ],
@@ -526,7 +527,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       );
       if (mounted) setState(() => _receiptUrl = url);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Couldn’t upload receipt: $e');
+      if (mounted) setState(() => _error = 'Couldn\u2019t upload receipt: $e');
     } finally {
       if (mounted) setState(() => _uploadingReceipt = false);
     }
@@ -535,13 +536,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   String _footerFor(SplitStrategy s) => switch (s) {
     SplitStrategy.equal => 'Split evenly among the checked participants.',
     SplitStrategy.exact =>
-      'Enter each person’s exact amount — must sum to the total.',
+      'Enter each person\u2019s exact amount \u2014 must sum to the total.',
     SplitStrategy.percent =>
-      'Enter each person’s percentage — must sum to 100.',
+      'Enter each person\u2019s percentage \u2014 must sum to 100.',
     SplitStrategy.shares =>
-      'Enter each person’s weighted share (e.g. 1, 1, 2).',
+      'Enter each person\u2019s weighted share (e.g. 1, 1, 2).',
     SplitStrategy.adjustment =>
-      'Enter each person’s +/- adjustment from an equal split.',
+      'Enter each person\u2019s +/- adjustment from an equal split.',
   };
 
   String _paidByFooter() {
@@ -557,7 +558,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Widget _paymentRow(AppUser m) {
     return CupertinoListTile.notched(
-      title: Text(m.displayName),
+      title: Text(m.displayName, style: AppTheme.body),
       trailing: SizedBox(
         width: 90,
         child: CupertinoTextField(
@@ -575,13 +576,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final selected = _participantIds.contains(m.id);
     if (_strategy == SplitStrategy.equal) {
       return CupertinoListTile.notched(
-        title: Text(m.displayName),
+        leading: UserAvatar(url: null, name: m.displayName, size: 32),
+        title: Text(m.displayName, style: AppTheme.body),
         trailing: selected
-            ? const Icon(
+            ? Icon(
                 CupertinoIcons.check_mark_circled_solid,
-                color: CupertinoColors.activeBlue,
+                color: AppTheme.primary.resolveFrom(context),
               )
-            : const Icon(CupertinoIcons.circle),
+            : Icon(
+                CupertinoIcons.circle,
+                color: AppTheme.textTertiary.resolveFrom(context),
+              ),
         onTap: () => setState(() {
           AppHaptics.selection();
           if (selected) {
@@ -592,12 +597,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         }),
       );
     }
-    // Every non-EQUAL strategy needs a value per participant, so presence in
-    // the map (not a checkbox) determines participation: typing a value
-    // implicitly includes them.
     if (!_participantIds.contains(m.id)) _participantIds.add(m.id);
     return CupertinoListTile.notched(
-      title: Text(m.displayName),
+      leading: UserAvatar(url: null, name: m.displayName, size: 32),
+      title: Text(m.displayName, style: AppTheme.body),
       trailing: SizedBox(
         width: 90,
         child: CupertinoTextField(

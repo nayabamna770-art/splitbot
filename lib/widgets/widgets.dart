@@ -13,6 +13,7 @@ library;
 
 export 'empty_state.dart';
 export 'error_banner.dart';
+export 'ui_helpers.dart';
 export 'google_sign_in_button.dart';
 export 'user_avatar.dart';
 export 'spring_bottom_sheet.dart';

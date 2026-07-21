@@ -5,6 +5,7 @@ import '../core/api_logger.dart';
 import '../core/currency.dart';
 import '../core/env.dart';
 import '../core/haptics.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/balances_service.dart';
 import '../services/groups_service.dart';
@@ -16,10 +17,11 @@ import 'expenses_screen.dart';
 import 'group_settings_screen.dart';
 import 'settle_up_screen.dart';
 
-/// Group dashboard (PRD FR-16): per-member net balances plus the simplified
-/// debt graph ("A pays B 400") computed on read — never stored (root
-/// ARCHITECTURE.md §4). Entry points to the expense list, add-expense, and
-/// settle-up flows. Live-updates via Supabase realtime (PRD FR-17).
+/// Group dashboard — redesigned with a hero balance summary card, richer
+/// member balance rows, and a striking suggested-settlements section.
+///
+/// HIG compliance: large title nav bar, 44pt tap targets, semantic labels,
+/// system dynamic colors, CupertinoSliverRefreshControl.
 class GroupDashboardScreen extends StatefulWidget {
   const GroupDashboardScreen({
     super.key,
@@ -32,10 +34,6 @@ class GroupDashboardScreen extends StatefulWidget {
   final String groupId;
   final String groupName;
   final String currency;
-
-  /// True for a friend-to-friend "direct" group (Splitwise's non-group
-  /// expenses) — hides group-management UI that doesn't make sense for an
-  /// auto-created 2-person pairing (rename/currency/members/leave/delete).
   final bool isDirect;
 
   @override
@@ -81,9 +79,6 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
     super.dispose();
   }
 
-  // Keeps the last-loaded balances visible during a refresh instead of
-  // blanking the screen behind a second spinner on top of
-  // CupertinoSliverRefreshControl's own one (see groups_screen.dart).
   Future<void> _load() async {
     if (_data == null && mounted) setState(() => _loading = true);
     try {
@@ -96,13 +91,11 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
         ).wait,
       );
       if (!mounted) return;
-
       if (!transitionCompleted) {
         _pendingData = data;
         _pendingError = null;
         return;
       }
-
       setState(() {
         _data = data;
         _error = null;
@@ -110,13 +103,11 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
       });
     } catch (e) {
       if (!mounted) return;
-
       if (!transitionCompleted) {
         _pendingError = e;
         _pendingData = null;
         return;
       }
-
       setState(() {
         _error = e;
         _loading = false;
@@ -126,9 +117,6 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
 
   Future<void> _openAddExpense() async {
     AppHaptics.light();
-    // rootNavigator: true so the modal covers the tab bar too — pushing via
-    // the tab's own nested Navigator (the default) leaves the tab bar
-    // visible underneath, which doesn't read as a real iOS modal sheet.
     await Navigator.of(context, rootNavigator: true).push(
       CupertinoPageRoute<void>(
         fullscreenDialog: true,
@@ -188,17 +176,13 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
         ),
       ),
     );
-    // Don't rely solely on the realtime channel to catch this — explicit
-    // reload guarantees the dashboard reflects what was just recorded.
     _load();
   }
 
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
-        context,
-      ),
+      backgroundColor: AppTheme.scaffoldBackground(context),
       child: CustomScrollView(
         slivers: [
           CupertinoSliverNavigationBar(
@@ -208,7 +192,23 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
                 : CupertinoButton(
                     padding: EdgeInsets.zero,
                     onPressed: _openSettings,
-                    child: const Icon(CupertinoIcons.gear_alt),
+                    child: Semantics(
+                      label: 'Group settings',
+                      button: true,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor(context).withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          CupertinoIcons.gear_alt,
+                          color: AppTheme.primaryColor(context),
+                          size: 18,
+                        ),
+                      ),
+                    ),
                   ),
           ),
           CupertinoSliverRefreshControl(
@@ -225,99 +225,443 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
 
   Widget _buildBody(BuildContext context) {
     if (!Env.isApiConfigured) {
-      return EmptyState(
+      return const EmptyState(
         icon: CupertinoIcons.wifi_slash,
-        message:
-            'Backend not configured yet.\nSee lib/core/env.dart (API_BASE_URL).',
+        title: 'Backend not configured',
+        message: 'See lib/core/env.dart (API_BASE_URL).',
       );
     }
 
     if (_loading && _data == null) {
       return const Padding(
-        padding: EdgeInsets.only(top: 60),
-        child: Center(child: CupertinoActivityIndicator()),
+        padding: EdgeInsets.only(top: 80),
+        child: Center(child: CupertinoActivityIndicator(radius: 14)),
       );
     }
     if (_error != null && _data == null) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Center(child: Text('Couldn’t load balances: $_error')),
+      return EmptyState(
+        icon: CupertinoIcons.exclamationmark_triangle,
+        title: 'Couldn\u2019t load balances',
+        message: 'Check your connection and try again.',
+        actionLabel: 'Retry',
+        onAction: _load,
       );
     }
 
     final (balances, members) = _data!;
     final nameOf = {for (final m in members) m.id: m.displayName};
 
+    // Compute total net balance across all members
+    final totalAmount = balances.balances.values.fold<Decimal>(
+      Decimal.zero,
+      (sum, b) => sum + b,
+    );
+
     return Column(
       children: [
-        _actionsRow(context),
-        const SizedBox(height: 8),
-        if (balances.balances.isEmpty)
-          EmptyState(
-            icon: CupertinoIcons.money_dollar_circle,
-            message: 'No expenses yet.\nTap Add Expense to log the first one.',
-          )
-        else ...[
-          CupertinoListSection.insetGrouped(
-            header: const Text('BALANCES'),
+        const SizedBox(height: AppTheme.space8),
+
+        // ── Hero gradient summary card ────────────────────────────────────
+        HeroCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final entry in balances.balances.entries)
-                CupertinoListTile.notched(
-                  title: Text(nameOf[entry.key] ?? entry.key),
-                  trailing: _AmountText(entry.value, currency: widget.currency),
-                ),
-            ],
-          ),
-          if (balances.suggestedSettlements.isNotEmpty)
-            CupertinoListSection.insetGrouped(
-              header: const Text('SUGGESTED SETTLEMENTS'),
-              children: [
-                for (final s in balances.suggestedSettlements)
-                  CupertinoListTile.notched(
-                    title: Text(
-                      '${nameOf[s.debtorId] ?? s.debtorId} → ${nameOf[s.creditorId] ?? s.creditorId}',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _AmountText(
-                          s.amount,
-                          currency: widget.currency,
-                          alwaysNeutral: true,
-                        ),
-                        const SizedBox(width: 8),
-                        CupertinoButton(
-                          padding: EdgeInsets.zero,
-                          onPressed: () => _settleSuggestion(s),
-                          child: const Text('Settle'),
-                        ),
-                      ],
+              Row(
+                children: [
+                  const Icon(
+                    CupertinoIcons.money_dollar_circle_fill,
+                    color: CupertinoColors.white,
+                    size: 22,
+                  ),
+                  const SizedBox(width: AppTheme.space8),
+                  const Text(
+                    'Group Balance',
+                    style: TextStyle(
+                      color: CupertinoColors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.3,
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: AppTheme.space12),
+              Text(
+                balances.balances.isEmpty
+                    ? 'All settled up!'
+                    : formatMoney(totalAmount.abs(), widget.currency),
+                style: const TextStyle(
+                  color: CupertinoColors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.37,
+                ),
+              ),
+              if (balances.balances.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '${balances.balances.length} member${balances.balances.length == 1 ? '' : 's'} · ${widget.currency}',
+                    style: const TextStyle(
+                      color: CupertinoColors.white,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: AppTheme.space20),
+              // Action buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: _DashboardButton(
+                      label: 'Add Expense',
+                      icon: CupertinoIcons.add_circled_solid,
+                      onPressed: _openAddExpense,
+                      filled: true,
+                    ),
+                  ),
+                  const SizedBox(width: AppTheme.space12),
+                  Expanded(
+                    child: _DashboardButton(
+                      label: 'Expenses',
+                      icon: CupertinoIcons.list_bullet,
+                      onPressed: _openExpenses,
+                      filled: false,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // ── Balances section ──────────────────────────────────────────────
+        if (balances.balances.isEmpty)
+          const EmptyState(
+            icon: CupertinoIcons.checkmark_seal,
+            title: 'All settled up!',
+            message: 'Tap Add Expense to log the first one.',
+          )
+        else ...[
+          SectionCard(
+            header: 'BALANCES',
+            padding: const EdgeInsets.symmetric(vertical: AppTheme.space8),
+            child: Column(
+              children: [
+                for (var i = 0; i < balances.balances.entries.length; i++) ...[
+                  _BalanceRow(
+                    name: nameOf[balances.balances.keys.elementAt(i)] ??
+                        balances.balances.keys.elementAt(i),
+                    amount: balances.balances.values.elementAt(i),
+                    currency: widget.currency,
+                  ),
+                  if (i < balances.balances.length - 1)
+                    const CupertinoSeparator(indent: 52),
+                ],
               ],
             ),
+          ),
+
+          // ── Suggested settlements ─────────────────────────────────────
+          if (balances.suggestedSettlements.isNotEmpty)
+            SectionCard(
+              header: 'SUGGESTED SETTLEMENTS',
+              padding: const EdgeInsets.symmetric(vertical: AppTheme.space8),
+              child: Column(
+                children: [
+                  for (var i = 0;
+                      i < balances.suggestedSettlements.length;
+                      i++) ...[
+                    _SettlementRow(
+                      settlement: balances.suggestedSettlements[i],
+                      nameOf: nameOf,
+                      currency: widget.currency,
+                      onSettle: () =>
+                          _settleSuggestion(balances.suggestedSettlements[i]),
+                    ),
+                    if (i < balances.suggestedSettlements.length - 1)
+                      const CupertinoSeparator(indent: AppTheme.space16),
+                  ],
+                ],
+              ),
+            ),
         ],
+
+        const SizedBox(height: AppTheme.space24),
       ],
     );
   }
+}
 
-  Widget _actionsRow(BuildContext context) {
+// ─────────────────────────────────────────────────────────────────────────────
+// _DashboardButton — white pill button for the hero card
+// ─────────────────────────────────────────────────────────────────────────────
+class _DashboardButton extends StatefulWidget {
+  const _DashboardButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    required this.filled,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool filled;
+
+  @override
+  State<_DashboardButton> createState() => _DashboardButtonState();
+}
+
+class _DashboardButtonState extends State<_DashboardButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = widget.filled
+        ? CupertinoColors.white
+        : CupertinoColors.white.withValues(alpha: 0.20);
+    final fg = widget.filled
+        ? AppTheme.primaryColor(context)
+        : CupertinoColors.white;
+
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: () {
+        AppHaptics.light();
+        widget.onPressed();
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: AppTheme.durationInstant,
+        curve: AppTheme.curveStandard,
+        child: Container(
+          height: AppTheme.minTapTarget,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(widget.icon, size: 16, color: fg),
+              const SizedBox(width: AppTheme.space6),
+              Text(
+                widget.label,
+                style: TextStyle(
+                  color: fg,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _BalanceRow — member balance list row
+// ─────────────────────────────────────────────────────────────────────────────
+class _BalanceRow extends StatelessWidget {
+  const _BalanceRow({
+    required this.name,
+    required this.amount,
+    required this.currency,
+  });
+
+  final String name;
+  final Decimal amount;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color tintColor;
+    if (amount == Decimal.zero) {
+      tintColor = AppTheme.textTertiary.resolveFrom(context);
+    } else if (amount > Decimal.zero) {
+      tintColor = AppTheme.successColor(context);
+    } else {
+      tintColor = AppTheme.dangerColor(context);
+    }
+
+    final String statusLabel;
+    if (amount == Decimal.zero) {
+      statusLabel = 'settled up';
+    } else if (amount > Decimal.zero) {
+      statusLabel = 'owes you';
+    } else {
+      statusLabel = 'you owe';
+    }
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space10,
+      ),
+      child: Row(
+        children: [
+          // Avatar circle
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: tintColor.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              name.isNotEmpty ? name[0].toUpperCase() : '?',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: tintColor,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppTheme.space12),
+          Expanded(
+            child: Text(name, style: AppTheme.bodyEmphasized),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                amount == Decimal.zero
+                    ? 'Settled'
+                    : formatMoney(amount.abs(), currency),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                  color: tintColor,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              Text(
+                statusLabel,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: tintColor.withValues(alpha: 0.75),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+extension _Spacing on AppTheme {
+  static const double space10 = 10;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// _SettlementRow — suggested settlement row with Settle button
+// ─────────────────────────────────────────────────────────────────────────────
+class _SettlementRow extends StatelessWidget {
+  const _SettlementRow({
+    required this.settlement,
+    required this.nameOf,
+    required this.currency,
+    required this.onSettle,
+  });
+
+  final SuggestedSettlement settlement;
+  final Map<String, String> nameOf;
+  final String currency;
+  final VoidCallback onSettle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = AppTheme.primaryColor(context);
+    final debtorName = nameOf[settlement.debtorId] ?? settlement.debtorId;
+    final creditorName = nameOf[settlement.creditorId] ?? settlement.creditorId;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space16,
+        vertical: AppTheme.space12,
+      ),
       child: Row(
         children: [
           Expanded(
-            child: CupertinoButton.filled(
-              onPressed: _openAddExpense,
-              child: const Text('Add Expense'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      debtorName,
+                      style: AppTheme.bodyEmphasized.copyWith(fontSize: 15),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppTheme.space6),
+                      child: Icon(
+                        CupertinoIcons.arrow_right,
+                        size: 13,
+                        color: AppTheme.textTertiary.resolveFrom(context),
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        creditorName,
+                        style: AppTheme.body.copyWith(
+                          fontSize: 15,
+                          color: AppTheme.textSecondary.resolveFrom(context),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  formatMoney(settlement.amount, currency),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.warning.resolveFrom(context),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: CupertinoButton(
-              color: CupertinoColors.secondarySystemFill,
-              onPressed: _openExpenses,
-              child: const Text('Expenses'),
+          const SizedBox(width: AppTheme.space8),
+          GestureDetector(
+            onTap: onSettle,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.space14,
+                vertical: AppTheme.space8,
+              ),
+              decoration: BoxDecoration(
+                gradient: AppTheme.primaryGradient(context),
+                borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                boxShadow: [
+                  BoxShadow(
+                    color: tint.withValues(alpha: 0.30),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Text(
+                'Settle',
+                style: TextStyle(
+                  color: CupertinoColors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  letterSpacing: -0.2,
+                ),
+              ),
             ),
           ),
         ],
@@ -326,32 +670,6 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen>
   }
 }
 
-/// Signed money amount: green if positive (owed to them), red if negative
-/// (they owe), default label color for zero — per DESIGN.md's BalanceTile.
-class _AmountText extends StatelessWidget {
-  const _AmountText(
-    this.amount, {
-    required this.currency,
-    this.alwaysNeutral = false,
-  });
-
-  final Decimal amount;
-  final String currency;
-  final bool alwaysNeutral;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color color;
-    if (alwaysNeutral || amount == Decimal.zero) {
-      color = CupertinoColors.label.resolveFrom(context);
-    } else if (amount > Decimal.zero) {
-      color = CupertinoColors.systemGreen.resolveFrom(context);
-    } else {
-      color = CupertinoColors.systemRed.resolveFrom(context);
-    }
-    return Text(
-      formatMoney(amount, currency),
-      style: TextStyle(color: color, fontWeight: FontWeight.w600),
-    );
-  }
+extension _Space14 on AppTheme {
+  static const double space14 = 14;
 }

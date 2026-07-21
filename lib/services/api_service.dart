@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
@@ -61,7 +60,7 @@ abstract final class ApiService {
 
   /// Runs an HTTP call with a fixed timeout, translating timeouts/dropped
   /// connections into a friendly [ApiException] instead of letting the UI
-  /// spin forever or crash on an unhandled SocketException/TimeoutException
+  /// spin forever or crash on an unhandled network error/TimeoutException
   /// (both real risks against a free-tier Vercel deployment's cold starts).
   static Future<http.Response> _send(
     Future<http.Response> Function() call,
@@ -70,10 +69,6 @@ abstract final class ApiService {
       return await call().timeout(_timeout);
     } on TimeoutException {
       throw ApiException('The server took too long to respond. Try again.');
-    } on SocketException {
-      throw ApiException(
-        'No connection to the server. Check your network and try again.',
-      );
     } on http.ClientException catch (e) {
       throw ApiException('Network error: ${e.message}');
     }
